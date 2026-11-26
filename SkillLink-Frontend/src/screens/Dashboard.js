@@ -663,6 +663,17 @@ export default function Dashboard({ navigation }) {
       }
     }
 
+    if (
+      notification.type?.startsWith("negotiation_") &&
+      notification.data?.extra?.negotiationId
+    ) {
+      setNotificationModalVisible(false);
+      navigation.navigate("Negotiation", {
+        negotiationId: notification.data.extra.negotiationId,
+      });
+      return;
+    }
+
     if (notification.type === "chat_message" && notification.data?.bookingId) {
       setNotificationModalVisible(false);
       navigation.navigate("Chat", {
@@ -1081,6 +1092,13 @@ export default function Dashboard({ navigation }) {
             Dashboard
           </Text>
           <View style={styles.headerRight}>
+            <TouchableOpacity
+                style={[styles.iconButton, { backgroundColor: colors.card, borderColor: colors.inputBorder }]}
+                onPress={() => navigation.navigate("MyNegotiations", { initialTab: activeTab === "worker" ? "provider" : "customer" })}
+                activeOpacity={0.7}
+              >
+                <Ionicons name="swap-horizontal-outline" size={20} color={colors.textPrimary} />
+            </TouchableOpacity>
             <TouchableOpacity
               style={[
                 styles.iconButton,

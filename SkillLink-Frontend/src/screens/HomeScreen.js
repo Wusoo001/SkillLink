@@ -13,13 +13,12 @@ import {
   Image,
   Modal,
   RefreshControl,
-  Keyboard,
-  AppState,
 } from "react-native";
 import { AuthContext } from "../../context/AuthContext";
 import {
   api,
   getPosts,
+  searchPosts,
   savePost,
   likePost,
   unlikePost,
@@ -33,8 +32,8 @@ import { useVideoPlayer, VideoView } from "expo-video";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../context/ThemeContext";
 import { isUserActive } from "../utils/helpers";
+import CreatePostChoiceScreen from "./CreatePostChoiceScreen";
 
-// ===== VIDEO ITEM COMPONENT =====
 const VideoItem = ({ uri, style }) => {
   const player = useVideoPlayer(uri, (p) => {
     p.loop = false;
@@ -51,7 +50,6 @@ const VideoItem = ({ uri, style }) => {
   );
 };
 
-// ===== NOTIFICATION ITEM COMPONENT =====
 const NotificationItem = ({ notification, onPress, colors }) => {
   const getIcon = (type) => {
     switch (type) {
@@ -63,7 +61,13 @@ const NotificationItem = ({ notification, onPress, colors }) => {
       case "payment_received": return "cash-outline";
       case "funds_released": return "wallet-outline";
       case "chat_message": return "chatbubble-ellipses-outline";
-      case "circle_reply": return "chatbubbles-outline";
+      case "negotiation_new_offer": return "pricetag-outline";
+      case "negotiation_new_proposal": return "pricetag-outline";
+      case "negotiation_counteroffer": return "swap-horizontal-outline";
+      case "negotiation_accepted": return "checkmark-done-circle-outline";
+      case "negotiation_rejected": return "close-circle-outline";
+      case "negotiation_cancelled": return "ban-outline";
+      case "negotiation_expired": return "time-outline";
       default: return "notifications-outline";
     }
   };
@@ -78,7 +82,13 @@ const NotificationItem = ({ notification, onPress, colors }) => {
       case "payment_received": return colors.success;
       case "funds_released": return colors.primary;
       case "chat_message": return colors.primary;
-      case "circle_reply": return colors.primary;
+      case "negotiation_new_offer": return colors.primary;
+      case "negotiation_new_proposal": return colors.primary;
+      case "negotiation_counteroffer": return colors.warning;
+      case "negotiation_accepted": return colors.success;
+      case "negotiation_rejected": return colors.danger;
+      case "negotiation_cancelled": return colors.textTertiary;
+      case "negotiation_expired": return colors.textTertiary;
       default: return colors.textTertiary;
     }
   };
@@ -130,305 +140,28 @@ const NotificationItem = ({ notification, onPress, colors }) => {
   );
 };
 
-// ===== POST CARD COMPONENT (extracted, memoized animation) =====
-const PostCard = ({
-  item,
-  index,
-  isLiked,
-  isSaved,
-  onLike,
-  onSave,
-  onOpenProfile,
-  onOpenReviews,
-  colors,
-}) => {
-  const translateY = useRef(new Animated.Value(24)).current;
-  const opacity = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    Animated.parallel([
-      Animated.timing(translateY, {
-        toValue: 0,
-        duration: 300,
-        delay: Math.min(index * 40, 240),
-        useNativeDriver: true,
-      }),
-      Animated.timing(opacity, {
-        toValue: 1,
-        duration: 300,
-        delay: Math.min(index * 40, 240),
-        useNativeDriver: true,
-      }),
-    ]).start();
-  }, []);
-
-  const likeCount = item.likesCount || 0;
-  const reviewCount = item.reviewCount || 0;
-  const hasReviews = reviewCount > 0;
-  const rating = Number(item.user?.rating || 0).toFixed(1);
-  const userActive = isUserActive(item.user?.lastActive);
-
-  return (
-    <Animated.View
-      style={[
-        styles.cardWrapper,
-        { transform: [{ translateY }], opacity },
-      ]}
-    >
-      <View
-        style={[
-          styles.card,
-          {
-            backgroundColor: colors.card,
-            borderColor: colors.inputBorder,
-            shadowColor: colors.shadowColor,
-          },
-        ]}
-      >
-        {/* HEADER ROW */}
-        <View style={styles.cardHeader}>
-          <TouchableOpacity
-            onPress={() => onOpenProfile(item.user?._id)}
-            activeOpacity={0.85}
-            style={styles.avatarWrap}
-          >
-            <View
-              style={[
-                styles.avatarContainer,
-                { backgroundColor: colors.primary, borderColor: colors.card },
-              ]}
-            >
-              {item.user?.profileImage ? (
-                <Image
-                  source={{ uri: item.user.profileImage }}
-                  style={styles.avatarImage}
-                />
-              ) : (
-                <Text style={[styles.avatarText, { color: colors.textInverse }]}>
-                  {item.user?.name?.charAt(0)?.toUpperCase() || "U"}
-                </Text>
-              )}
-            </View>
-
-            <View
-              style={[
-                styles.onlineDot,
-                {
-                  backgroundColor: userActive ? "#22C55E" : "#94A3B8",
-                  borderColor: colors.card,
-                },
-              ]}
-            />
-          </TouchableOpacity>
-
-          <View style={styles.headerInfo}>
-            <View style={styles.nameRow}>
-              <Text
-                style={[styles.name, { color: colors.textPrimary }]}
-                numberOfLines={1}
-              >
-                {item.user?.name || "User"}
-              </Text>
-              {item.user?.isVerified && (
-                <Ionicons
-                  name="checkmark-circle"
-                  size={14}
-                  color={colors.primary}
-                  style={styles.verifiedIcon}
-                />
-              )}
-            </View>
-
-            <Text
-              style={[styles.skill, { color: colors.textSecondary }]}
-              numberOfLines={1}
-            >
-              {item.skill || "Skilled Worker"}
-            </Text>
-
-            {item.location ? (
-              <View style={styles.locationRow}>
-                <Ionicons
-                  name="location-outline"
-                  size={11}
-                  color={colors.textTertiary}
-                />
-                <Text
-                  style={[styles.locationText, { color: colors.textTertiary }]}
-                  numberOfLines={1}
-                >
-                  {item.location}
-                </Text>
-              </View>
-            ) : null}
-          </View>
-
-          {hasReviews ? (
-            <View style={[styles.ratingPill, { backgroundColor: "#FEF3C7" }]}>
-              <Ionicons name="star" size={12} color="#F59E0B" />
-              <Text style={styles.ratingPillText}>{rating}</Text>
-            </View>
-          ) : (
-            <View
-              style={[styles.newPill, { backgroundColor: colors.primaryLight }]}
-            >
-              <Text style={[styles.newPillText, { color: colors.primary }]}>
-                New
-              </Text>
-            </View>
-          )}
-        </View>
-
-        {/* DESCRIPTION */}
-        {item.description ? (
-          <Text
-            style={[styles.description, { color: colors.textPrimary }]}
-            numberOfLines={2}
-          >
-            {item.description}
-          </Text>
-        ) : null}
-
-        {/* MEDIA */}
-        {item.media && (
-          <View style={styles.mediaBleed}>
-            {item.mediaType === "image" ? (
-              <Image
-                source={{ uri: item.media }}
-                style={styles.media}
-                resizeMode="cover"
-              />
-            ) : (
-              <VideoItem uri={item.media} style={styles.media} />
-            )}
-          </View>
-        )}
-
-        {/* TAGS */}
-        {item.tags?.length > 0 && (
-          <View style={styles.tagRow}>
-            <View style={[styles.tag, { backgroundColor: colors.primaryLight }]}>
-              <Text
-                style={[styles.tagText, { color: colors.primary }]}
-                numberOfLines={1}
-              >
-                #{item.tags.slice(0, 2).join(" and ")}
-              </Text>
-            </View>
-          </View>
-        )}
-
-        <View style={[styles.divider, { backgroundColor: colors.inputBorder }]} />
-
-        {/* ACTIONS */}
-        <View style={styles.actionRow}>
-          <TouchableOpacity
-            style={styles.actionButton}
-            onPress={() => onLike(item._id)}
-            activeOpacity={0.7}
-          >
-            <Ionicons
-              name={isLiked ? "heart" : "heart-outline"}
-              size={20}
-              color={isLiked ? "#EF4444" : colors.textSecondary}
-            />
-            <Text style={[styles.actionButtonText, { color: colors.textPrimary }]}>
-              {likeCount}
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.actionButton}
-            onPress={() => onOpenReviews(item.user?._id, item.user?.name)}
-            activeOpacity={0.7}
-          >
-            <Ionicons
-              name="chatbubble-outline"
-              size={19}
-              color={colors.textSecondary}
-            />
-            <Text style={[styles.actionButtonText, { color: colors.textPrimary }]}>
-              {reviewCount}
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.actionButton, styles.actionRight]}
-            onPress={() => onSave(item._id)}
-            activeOpacity={0.7}
-          >
-            <Ionicons
-              name={isSaved ? "bookmark" : "bookmark-outline"}
-              size={18}
-              color={isSaved ? colors.primary : colors.textSecondary}
-            />
-            <Text
-              style={[
-                styles.actionButtonText,
-                { color: isSaved ? colors.primary : colors.textPrimary },
-              ]}
-            >
-              {isSaved ? "Saved" : "Save"}
-            </Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* VIEW PROFILE */}
-        <TouchableOpacity
-          style={[styles.viewProfileButton, { borderColor: colors.primary }]}
-          onPress={() => onOpenProfile(item.user?._id)}
-          activeOpacity={0.85}
-        >
-          <View style={styles.viewProfileLeft}>
-            <Ionicons name="person-outline" size={16} color={colors.primary} />
-            <Text style={[styles.viewProfileText, { color: colors.primary }]}>
-              View Profile
-            </Text>
-          </View>
-          <View
-            style={[
-              styles.viewProfilePricePill,
-              { backgroundColor: colors.primaryLight },
-            ]}
-          >
-            <Text style={[styles.viewProfilePriceText, { color: colors.primary }]}>
-              ₦{item.price?.toLocaleString?.() ?? item.price}
-            </Text>
-          </View>
-        </TouchableOpacity>
-      </View>
-    </Animated.View>
-  );
-};
-
-// ===== MAIN SCREEN =====
 export default function HomeScreen() {
   const navigation = useNavigation();
-  const { userToken, user } = useContext(AuthContext);
+  const { logout, userToken, user } = useContext(AuthContext);
   const { refreshFlag, newPost, clearNewPost } = useContext(PostContext);
   const { colors, toggleTheme, theme } = useTheme();
 
-  // POSTS
   const [hasMore, setHasMore] = useState(true);
   const [allPosts, setAllPosts] = useState([]);
   const [posts, setPosts] = useState([]);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [loadError, setLoadError] = useState(false);
 
-  // SEARCH
   const [searchQuery, setSearchQuery] = useState("");
   const [locationFilter, setLocationFilter] = useState("");
   const [searchResults, setSearchResults] = useState([]);
   const [isSearching, setIsSearching] = useState(false);
   const [searchLoading, setSearchLoading] = useState(false);
 
-  // LIKE / SAVE
   const [savedPosts, setSavedPosts] = useState([]);
   const [likedPosts, setLikedPosts] = useState([]);
 
-  // NOTIFICATIONS
   const [unreadCount, setUnreadCount] = useState(0);
   const [notifications, setNotifications] = useState([]);
   const [notificationsLoading, setNotificationsLoading] = useState(false);
@@ -436,27 +169,12 @@ export default function HomeScreen() {
   const [notificationPage, setNotificationPage] = useState(1);
   const [notificationHasMore, setNotificationHasMore] = useState(false);
 
-  // CATEGORIES
-  const [selectedCategory, setSelectedCategory] = useState("All");
-  const categories = [
-    "All",
-    "Electrician",
-    "Plumber",
-    "Mechanic",
-    "Cleaner",
-    "Designer",
-    "Developer",
-    "Carpenter",
-  ];
+  const [postTypeFilter, setPostTypeFilter] = useState("all");
+  const [showCreateChoice, setShowCreateChoice] = useState(false);
 
-  // REFS
-  const categoryListRef = useRef(null);
-  const scaleAnim = useRef(categories.map(() => new Animated.Value(1))).current;
   const fabScale = useRef(new Animated.Value(1)).current;
   const searchTimeout = useRef(null);
-  const isFirstRefresh = useRef(true);
 
-  // NAVIGATION HELPERS
   const goToUserProfile = (userId) => {
     if (!userId) return;
     navigation.navigate("UsersProfile", { userId });
@@ -475,7 +193,6 @@ export default function HomeScreen() {
     return Array.from(map.values());
   };
 
-  // NOTIFICATIONS
   const fetchUnreadCount = async () => {
     try {
       const res = await getUnreadNotificationCount();
@@ -490,8 +207,11 @@ export default function HomeScreen() {
     try {
       const res = await getNotifications(pageNum, 20);
       if (res.success) {
-        if (append) setNotifications((prev) => [...prev, ...res.data]);
-        else setNotifications(res.data);
+        if (append) {
+          setNotifications((prev) => [...prev, ...res.data]);
+        } else {
+          setNotifications(res.data);
+        }
         setNotificationHasMore(res.pagination?.pages > pageNum);
         setNotificationPage(pageNum);
       }
@@ -504,17 +224,24 @@ export default function HomeScreen() {
 
   const handleNotificationPress = async (notification) => {
     if (!notification.read) {
-      try {
-        await markNotificationRead(notification._id);
-        setUnreadCount((prev) => Math.max(0, prev - 1));
-        setNotifications((prev) =>
-          prev.map((n) =>
-            n._id === notification._id ? { ...n, read: true } : n
-          )
-        );
-      } catch (e) {
-        console.log("Mark read failed:", e);
-      }
+      await markNotificationRead(notification._id);
+      setUnreadCount((prev) => Math.max(0, prev - 1));
+      setNotifications((prev) =>
+        prev.map((n) =>
+          n._id === notification._id ? { ...n, read: true } : n
+        )
+      );
+    }
+
+    if (
+      notification.type?.startsWith("negotiation_") &&
+      notification.data?.extra?.negotiationId
+    ) {
+      setNotificationModalVisible(false);
+      navigation.navigate("Negotiation", {
+        negotiationId: notification.data.extra.negotiationId,
+      });
+      return;
     }
 
     if (notification.type === "chat_message" && notification.data?.bookingId) {
@@ -526,7 +253,6 @@ export default function HomeScreen() {
       });
       return;
     }
-
     if (notification.type === "chat_message" && notification.data?.extra?.productId) {
       setNotificationModalVisible(false);
       navigation.navigate("Chat", {
@@ -537,16 +263,6 @@ export default function HomeScreen() {
       });
       return;
     }
-
-    if (notification.type === "circle_reply" && notification.data?.extra?.requestId) {
-      setNotificationModalVisible(false);
-      navigation.navigate("RequestDetail", {
-        circleId: notification.data.extra.circleId,
-        requestId: notification.data.extra.requestId,
-      });
-      return;
-    }
-
     if (notification.data?.bookingId) {
       setNotificationModalVisible(false);
       const clientId = notification.data?.clientId;
@@ -585,39 +301,17 @@ export default function HomeScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      let intervalId = null;
-
-      const startPolling = () => {
+      fetchUnreadCount();
+      const interval = setInterval(() => {
         fetchUnreadCount();
-        intervalId = setInterval(fetchUnreadCount, 30000);
-      };
-
-      const stopPolling = () => {
-        if (intervalId) {
-          clearInterval(intervalId);
-          intervalId = null;
-        }
-      };
-
-      startPolling();
-
-      const sub = AppState.addEventListener("change", (nextState) => {
-        if (nextState === "active") startPolling();
-        else stopPolling();
-      });
-
-      return () => {
-        stopPolling();
-        sub.remove();
-      };
+      }, 30000);
+      return () => clearInterval(interval);
     }, [])
   );
 
-  // LOAD POSTS
   const loadPosts = async (pageNumber = 1, limit = 20) => {
     try {
       setLoading(true);
-      setLoadError(false);
       const response = await getPosts(pageNumber, limit);
       if (response.success) {
         setHasMore(response.hasMore);
@@ -629,12 +323,9 @@ export default function HomeScreen() {
           setAllPosts((prev) => mergeUniquePosts(prev, rankedPosts));
           setPosts((prev) => mergeUniquePosts(prev, rankedPosts));
         }
-      } else {
-        if (pageNumber === 1) setLoadError(true);
       }
     } catch (error) {
       console.log("Load posts error:", error);
-      if (pageNumber === 1) setLoadError(true);
     } finally {
       setLoading(false);
     }
@@ -647,7 +338,6 @@ export default function HomeScreen() {
     loadPosts(nextPage);
   };
 
-  // SEARCH
   const performSearch = useCallback(async (query, location) => {
     if (!query.trim() && !location.trim()) {
       setSearchResults([]);
@@ -699,14 +389,11 @@ export default function HomeScreen() {
     }
   };
 
-  // LIKE / SAVE
   const toggleSave = async (id) => {
     try {
-      await savePost(id);
-      const isSaved = savedPosts.includes(id);
-      setSavedPosts((prev) =>
-        isSaved ? prev.filter((p) => p !== id) : [...prev, id]
-      );
+      await savePost(id, userToken);
+      if (savedPosts.includes(id)) setSavedPosts(savedPosts.filter((p) => p !== id));
+      else setSavedPosts([...savedPosts, id]);
     } catch (error) {
       console.log("Save error:", error);
     }
@@ -717,21 +404,16 @@ export default function HomeScreen() {
     setLikedPosts((prev) =>
       isLiked ? prev.filter((id) => id !== postId) : [...prev, postId]
     );
-
-    const updatePost = (post) =>
-      post._id === postId
-        ? {
-            ...post,
-            likesCount: isLiked
-              ? Math.max(0, (post.likesCount || 1) - 1)
-              : (post.likesCount || 0) + 1,
-          }
-        : post;
-
-    setPosts((prev) => prev.map(updatePost));
-    setAllPosts((prev) => prev.map(updatePost));
-    setSearchResults((prev) => prev.map(updatePost));
-
+    setPosts((prevPosts) =>
+      prevPosts.map((post) =>
+        post._id === postId
+          ? {
+              ...post,
+              likesCount: isLiked ? (post.likesCount || 1) - 1 : (post.likesCount || 0) + 1,
+            }
+          : post
+      )
+    );
     try {
       if (isLiked) await unlikePost(postId);
       else await likePost(postId);
@@ -740,7 +422,6 @@ export default function HomeScreen() {
     }
   };
 
-  // REFRESH / CATEGORIES
   const refreshPosts = () => {
     setPage(1);
     loadPosts(1, 20);
@@ -759,75 +440,307 @@ export default function HomeScreen() {
     }
   };
 
-  const handleCategoryPress = (category, index) => {
-    Keyboard.dismiss();
-    setSelectedCategory(category);
-    Animated.sequence([
-      Animated.timing(scaleAnim[index], {
-        toValue: 1.06,
-        duration: 140,
-        useNativeDriver: true,
-      }),
-      Animated.timing(scaleAnim[index], {
-        toValue: 1,
-        duration: 140,
-        useNativeDriver: true,
-      }),
-    ]).start();
-
-    try {
-      categoryListRef.current?.scrollToIndex({
-        animated: true,
-        index,
-        viewPosition: 0.5,
-      });
-    } catch (e) {}
-
-    if (category === "All") setPosts(allPosts);
-    else {
-      const filtered = allPosts.filter((post) =>
-        post.tags?.some((tag) => tag.toLowerCase().includes(category.toLowerCase()))
-      );
-      setPosts(filtered);
-    }
-  };
-
-  // EFFECTS
   useEffect(() => {
     setAllPosts([]);
     setPosts([]);
     setPage(1);
     refreshPosts();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userToken]);
 
   useEffect(() => {
-    if (isFirstRefresh.current) {
-      isFirstRefresh.current = false;
-      return;
-    }
     if (newPost) {
       setAllPosts((prev) => [newPost, ...prev]);
       setPosts((prev) => [newPost, ...prev]);
       clearNewPost();
     }
     refreshPosts();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refreshFlag]);
 
-  // FAB ANIMATION
-  const handleFabPressIn = () =>
-    Animated.spring(fabScale, { toValue: 0.9, useNativeDriver: true }).start();
-  const handleFabPressOut = () =>
-    Animated.spring(fabScale, { toValue: 1, useNativeDriver: true }).start();
+  const getCardAnimation = (index) => {
+    const translateY = new Animated.Value(24);
+    const opacity = new Animated.Value(0);
+    Animated.parallel([
+      Animated.timing(translateY, {
+        toValue: 0,
+        duration: 300,
+        delay: Math.min(index * 40, 240),
+        useNativeDriver: true,
+      }),
+      Animated.timing(opacity, {
+        toValue: 1,
+        duration: 300,
+        delay: Math.min(index * 40, 240),
+        useNativeDriver: true,
+      }),
+    ]).start();
+    return { transform: [{ translateY }], opacity };
+  };
 
-  const displayData = isSearching ? searchResults : posts;
-  const isListLoading =
-    (isSearching && searchLoading) ||
-    (!isSearching && loading && posts.length === 0);
-  const isEmpty = displayData.length === 0 && !isListLoading && !loadError;
+  const getPriceLabel = (item) => {
+    const isRequest = (item.type || "offer") === "request";
+    if (isRequest) {
+      if (item.budgetMin && item.budgetMax) {
+        return `₦${Number(item.budgetMin).toLocaleString()}–₦${Number(item.budgetMax).toLocaleString()}`;
+      }
+      if (item.budgetMin) return `From ₦${Number(item.budgetMin).toLocaleString()}`;
+      if (item.budgetMax) return `Up to ₦${Number(item.budgetMax).toLocaleString()}`;
+      return "Open budget";
+    }
+    if (item.pricingMode === "negotiable") {
+      return item.price ? `From ₦${Number(item.price).toLocaleString()}` : "Negotiable";
+    }
+    return `₦${Number(item.price || 0).toLocaleString()}`;
+  };
 
-  // ===== SKELETON =====
+  const renderItem = ({ item, index }) => {
+    const animStyle = getCardAnimation(index);
+    const isLiked = likedPosts.includes(item._id);
+    const likeCount = item.likesCount || 0;
+    const isSaved = savedPosts.includes(item._id);
+    const rating = Number(item.user?.rating || 0).toFixed(1);
+    const userActive = isUserActive(item.user?.lastActive);
+    const isRequest = (item.type || "offer") === "request";
+
+    return (
+      <Animated.View style={[styles.cardWrapper, animStyle]}>
+        <View
+          style={[
+            styles.card,
+            {
+              backgroundColor: colors.card,
+              borderColor: colors.inputBorder,
+              shadowColor: colors.shadowColor,
+            },
+          ]}
+        >
+          <View style={styles.cardHeader}>
+            <TouchableOpacity
+              onPress={() => goToUserProfile(item.user?._id)}
+              activeOpacity={0.85}
+              style={styles.avatarWrap}
+            >
+              <View
+                style={[
+                  styles.avatarContainer,
+                  { backgroundColor: colors.primary, borderColor: colors.card },
+                ]}
+              >
+                {item.user?.profileImage ? (
+                  <Image
+                    source={{ uri: item.user.profileImage }}
+                    style={styles.avatarImage}
+                  />
+                ) : (
+                  <Text style={[styles.avatarText, { color: colors.textInverse }]}>
+                    {item.user?.name?.charAt(0)?.toUpperCase() || "U"}
+                  </Text>
+                )}
+              </View>
+              <View
+                style={[
+                  styles.onlineDot,
+                  {
+                    backgroundColor: userActive ? "#22C55E" : "#94A3B8",
+                    borderColor: colors.card,
+                  },
+                ]}
+              />
+            </TouchableOpacity>
+
+            <View style={styles.headerInfo}>
+              <Text
+                style={[styles.name, { color: colors.textPrimary }]}
+                numberOfLines={1}
+              >
+                {item.user?.name || "User"}
+              </Text>
+
+              <View style={styles.skillRow}>
+                <Text
+                  style={[styles.skill, { color: colors.textPrimary }]}
+                  numberOfLines={1}
+                >
+                  {item.skill || "Skilled Worker"}
+                </Text>
+                <Ionicons
+                  name="checkmark-circle"
+                  size={13}
+                  color={colors.primary}
+                  style={styles.verifiedIcon}
+                />
+              </View>
+
+              {item.location ? (
+                <View style={styles.locationRow}>
+                  <Ionicons name="location-outline" size={11} color={colors.textTertiary} />
+                  <Text
+                    style={[styles.locationText, { color: colors.textTertiary }]}
+                    numberOfLines={1}
+                  >
+                    {item.location}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+
+            <View style={[styles.ratingPill, { backgroundColor: "#FEF3C7" }]}>
+              <Ionicons name="star" size={12} color="#F59E0B" />
+              <Text style={styles.ratingPillText}>{rating}</Text>
+            </View>
+          </View>
+
+          <View style={styles.typeBadgeRow}>
+            <View
+              style={[
+                styles.typeBadge,
+                {
+                  backgroundColor: isRequest ? colors.warning + "20" : colors.primaryLight,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.typeBadgeText,
+                  { color: isRequest ? colors.warning : colors.primary },
+                ]}
+              >
+                {isRequest ? "REQUEST" : "OFFER"}
+              </Text>
+            </View>
+          </View>
+
+          {item.description ? (
+            <Text
+              style={[styles.description, { color: colors.textPrimary }]}
+              numberOfLines={2}
+            >
+              {item.description}
+            </Text>
+          ) : null}
+
+          {item.media && item.mediaType === "image" && (
+            <Image
+              source={{ uri: item.media }}
+              style={styles.media}
+              resizeMode="cover"
+            />
+          )}
+          {item.media && item.mediaType === "video" && (
+            <VideoItem uri={item.media} style={styles.media} />
+          )}
+
+          {item.tags?.length > 0 && (
+            <View style={styles.tagRow}>
+              <View
+                style={[
+                  styles.tag,
+                  { backgroundColor: colors.primaryLight },
+                ]}
+              >
+                <Text
+                  style={[styles.tagText, { color: colors.primary }]}
+                  numberOfLines={1}
+                >
+                  #{item.tags.slice(0, 2).join(" and ")}
+                </Text>
+              </View>
+            </View>
+          )}
+
+          <View style={[styles.divider, { backgroundColor: colors.inputBorder }]} />
+
+          <View style={styles.actionRow}>
+            <TouchableOpacity
+              style={styles.actionButton}
+              onPress={() => toggleLike(item._id)}
+              activeOpacity={0.7}
+            >
+              <Ionicons
+                name={isLiked ? "heart" : "heart-outline"}
+                size={20}
+                color={isLiked ? "#EF4444" : colors.textSecondary}
+              />
+              <Text style={[styles.actionButtonText, { color: colors.textPrimary }]}>
+                {likeCount}
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.actionButton}
+              onPress={() => goToAllReviews(item.user?._id, item.user?.name)}
+              activeOpacity={0.7}
+            >
+              <Ionicons
+                name="chatbubble-outline"
+                size={19}
+                color={colors.textSecondary}
+              />
+              <Text style={[styles.actionButtonText, { color: colors.textPrimary }]}>
+                {item.reviewCount || 0}
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.actionButton, styles.actionRight]}
+              onPress={() => toggleSave(item._id)}
+              activeOpacity={0.7}
+            >
+              <Ionicons
+                name={isSaved ? "bookmark" : "bookmark-outline"}
+                size={18}
+                color={isSaved ? colors.primary : colors.textSecondary}
+              />
+              <Text
+                style={[
+                  styles.actionButtonText,
+                  { color: isSaved ? colors.primary : colors.textPrimary },
+                ]}
+              >
+                {isSaved ? "Saved" : "Save"}
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          <TouchableOpacity
+            style={[styles.viewProfileButton, { borderColor: colors.primary }]}
+            onPress={() => goToUserProfile(item.user?._id)}
+            activeOpacity={0.85}
+          >
+            <View style={styles.viewProfileLeft}>
+              <Ionicons
+                name={isRequest ? "person-outline" : "person-outline"}
+                size={16}
+                color={colors.primary}
+              />
+              <Text style={[styles.viewProfileText, { color: colors.primary }]}>
+                {isRequest ? "View Requester" : "View Profile"}
+              </Text>
+            </View>
+            <View
+              style={[
+                styles.viewProfilePricePill,
+                {
+                  backgroundColor: isRequest
+                    ? colors.warning + "15"
+                    : colors.primaryLight,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.viewProfilePriceText,
+                  { color: isRequest ? colors.warning : colors.primary },
+                ]}
+              >
+                {getPriceLabel(item)}
+              </Text>
+            </View>
+          </TouchableOpacity>
+        </View>
+      </Animated.View>
+    );
+  };
+
   const renderSkeleton = () => (
     <View style={styles.skeletonContainer}>
       {[1, 2, 3].map((_, idx) => (
@@ -871,298 +784,35 @@ export default function HomeScreen() {
     </View>
   );
 
-  // ===== SCROLLABLE LIST HEADER (search + categories + discovery + feed label) =====
-  const renderListHeader = () => (
-    <View>
-      {/* SEARCH AREA — always visible */}
-      <View style={styles.searchSection}>
-        <View
-          style={[
-            styles.searchBar,
-            { backgroundColor: colors.card, borderColor: colors.inputBorder },
-          ]}
-        >
-          <Ionicons
-            name="search-outline"
-            size={19}
-            color={colors.primary}
-            style={styles.searchIcon}
-          />
-          <TextInput
-            placeholder="Search skills, professionals..."
-            placeholderTextColor={colors.textTertiary}
-            value={searchQuery}
-            onChangeText={handleSearch}
-            style={[styles.searchInput, { color: colors.textPrimary }]}
-            returnKeyType="search"
-          />
-          {searchQuery.length > 0 && (
-            <TouchableOpacity onPress={clearSearch} style={styles.clearButton}>
-              <Ionicons name="close-circle" size={18} color={colors.textTertiary} />
-            </TouchableOpacity>
-          )}
-        </View>
+  const handleFabPressIn = () =>
+    Animated.spring(fabScale, { toValue: 0.9, useNativeDriver: true }).start();
+  const handleFabPressOut = () =>
+    Animated.spring(fabScale, { toValue: 1, useNativeDriver: true }).start();
 
-        <View
-          style={[
-            styles.cityBar,
-            { backgroundColor: colors.card, borderColor: colors.inputBorder },
-          ]}
-        >
-          <Ionicons
-            name="location-outline"
-            size={14}
-            color={colors.primary}
-            style={styles.cityIcon}
-          />
-          <TextInput
-            style={[styles.cityInput, { color: colors.textPrimary }]}
-            placeholder="Filter by city"
-            placeholderTextColor={colors.textTertiary}
-            value={locationFilter}
-            onChangeText={handleLocationFilter}
-            returnKeyType="search"
-          />
-          {locationFilter.length > 0 ? (
-            <TouchableOpacity onPress={clearLocationFilter} style={styles.clearCity}>
-              <Ionicons name="close-circle" size={16} color={colors.textTertiary} />
-            </TouchableOpacity>
-          ) : (
-            <Ionicons name="chevron-down" size={16} color={colors.textTertiary} />
-          )}
-        </View>
-      </View>
-
-      {/* CATEGORIES — hidden while searching */}
-      {!isSearching && (
-        <View style={styles.categorySection}>
-          <FlatList
-            ref={categoryListRef}
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            data={categories}
-            keyExtractor={(item) => item}
-            contentContainerStyle={styles.categoryList}
-            onScrollToIndexFailed={(info) => {
-              setTimeout(() => {
-                try {
-                  categoryListRef.current?.scrollToIndex({
-                    animated: true,
-                    index: info.index,
-                    viewPosition: 0.5,
-                  });
-                } catch {}
-              }, 100);
-            }}
-            renderItem={({ item, index }) => (
-              <Animated.View style={{ transform: [{ scale: scaleAnim[index] }] }}>
-                <TouchableOpacity
-                  style={[
-                    styles.categoryChip,
-                    {
-                      backgroundColor: colors.card,
-                      borderColor: colors.inputBorder,
-                    },
-                    selectedCategory === item && {
-                      backgroundColor: colors.primary,
-                      borderColor: colors.primary,
-                    },
-                  ]}
-                  onPress={() => handleCategoryPress(item, index)}
-                  activeOpacity={0.85}
-                >
-                  <Text
-                    style={[
-                      styles.categoryText,
-                      {
-                        color:
-                          selectedCategory === item
-                            ? colors.textInverse
-                            : colors.textSecondary,
-                      },
-                    ]}
-                  >
-                    {item}
-                  </Text>
-                </TouchableOpacity>
-              </Animated.View>
-            )}
-          />
-        </View>
-      )}
-
-      {/* DISCOVERY CARDS — hidden while searching */}
-      {!isSearching && (
-        <View style={styles.discoveryRow}>
-          <TouchableOpacity
-            style={[
-              styles.discoveryCard,
-              {
-                backgroundColor: colors.card,
-                borderColor: colors.inputBorder,
-                borderWidth: 1,
-              },
-            ]}
-            onPress={() => navigation.navigate("StoresScreen")}
-            activeOpacity={0.8}
-          >
-            <View style={styles.discoveryHeader}>
-              <View
-                style={[
-                  styles.discoveryIconWrap,
-                  { backgroundColor: colors.primaryLight },
-                ]}
-              >
-                <Ionicons name="storefront" size={18} color={colors.primary} />
-              </View>
-            </View>
-            <Text
-              style={[styles.discoveryTitle, { color: colors.textPrimary }]}
-              numberOfLines={1}
-            >
-              Street Stores
-            </Text>
-            <Text
-              style={[styles.discoverySub, { color: colors.textSecondary }]}
-              numberOfLines={2}
-            >
-              Buy and sell products near you
-            </Text>
-            <View style={[styles.discoveryBtn, { backgroundColor: colors.primary }]}>
-              <Text style={[styles.discoveryBtnText, { color: colors.textInverse }]}>
-                Shop Now
-              </Text>
-              <Ionicons name="chevron-forward" size={12} color={colors.textInverse} />
-            </View>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[
-              styles.discoveryCard,
-              {
-                backgroundColor: colors.card,
-                borderColor: colors.inputBorder,
-                borderWidth: 1,
-              },
-            ]}
-            onPress={() => navigation.navigate("CirclesScreen")}
-            activeOpacity={0.8}
-          >
-            <View style={styles.discoveryHeader}>
-              <View
-                style={[
-                  styles.discoveryIconWrap,
-                  { backgroundColor: colors.primaryLight },
-                ]}
-              >
-                <Ionicons name="people" size={18} color={colors.primary} />
-              </View>
-            </View>
-            <Text
-              style={[styles.discoveryTitle, { color: colors.textPrimary }]}
-              numberOfLines={1}
-            >
-              Street Circles
-            </Text>
-            <Text
-              style={[styles.discoverySub, { color: colors.textSecondary }]}
-              numberOfLines={2}
-            >
-              Recommendations from neighbors
-            </Text>
-            <View style={[styles.discoveryBtn, { backgroundColor: colors.primary }]}>
-              <Text style={[styles.discoveryBtnText, { color: colors.textInverse }]}>
-                Explore
-              </Text>
-              <Ionicons name="chevron-forward" size={12} color={colors.textInverse} />
-            </View>
-          </TouchableOpacity>
-        </View>
-      )}
-
-      {/* FEED LABEL — hidden while searching */}
-      {!isSearching && (
-        <View style={styles.feedLabel}>
-          <Text style={[styles.feedLabelText, { color: colors.textPrimary }]}>
-            Discover Professionals
-          </Text>
-          <View
-            style={[styles.feedLabelLine, { backgroundColor: colors.inputBorder }]}
-          />
-        </View>
-      )}
-    </View>
-  );
-
-  // ===== EMPTY / ERROR STATE (below header) =====
-  const renderListEmpty = () => {
-    if (isListLoading) return renderSkeleton();
-
-    if (loadError && !isSearching && posts.length === 0) {
-      return (
-        <View style={styles.emptyContainer}>
-          <View
-            style={[styles.emptyIconWrap, { backgroundColor: colors.danger + "15" }]}
-          >
-            <Ionicons name="cloud-offline-outline" size={28} color={colors.danger} />
-          </View>
-          <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>
-            Couldn't load feed
-          </Text>
-          <Text style={[styles.emptySubtitle, { color: colors.textTertiary }]}>
-            Check your connection and try again.
-          </Text>
-          <TouchableOpacity
-            style={[styles.retryBtn, { backgroundColor: colors.primary }]}
-            onPress={() => {
-              setLoadError(false);
-              refreshPosts();
-            }}
-            activeOpacity={0.85}
-          >
-            <Ionicons name="refresh" size={16} color={colors.textInverse} />
-            <Text style={[styles.retryBtnText, { color: colors.textInverse }]}>
-              Retry
-            </Text>
-          </TouchableOpacity>
-        </View>
-      );
-    }
-
-    return (
-      <View style={styles.emptyContainer}>
-        <View
-          style={[styles.emptyIconWrap, { backgroundColor: colors.inputBackground }]}
-        >
-          <Ionicons
-            name={isSearching ? "search-outline" : "cube-outline"}
-            size={28}
-            color={colors.textTertiary}
-          />
-        </View>
-        <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>
-          {isSearching ? "No results found" : "No posts yet"}
-        </Text>
-        <Text style={[styles.emptySubtitle, { color: colors.textTertiary }]}>
-          {isSearching
-            ? "Try adjusting your search terms or location filter"
-            : "Be the first to create a service post!"}
-        </Text>
-      </View>
-    );
+  const applyTypeFilter = (list) => {
+    if (postTypeFilter === "all") return list;
+    return list.filter((p) => (p.type || "offer") === postTypeFilter);
   };
+
+  const displayData = isSearching
+    ? applyTypeFilter(searchResults)
+    : applyTypeFilter(posts);
+
+  const isListLoading =
+    (isSearching && searchLoading) ||
+    (!isSearching && loading && posts.length === 0);
+  const isEmpty = displayData.length === 0 && !isListLoading;
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
       <View style={[styles.container, { backgroundColor: colors.background }]}>
-        {/* ===== STATIC BRAND HEADER (pinned — never scrolls) ===== */}
         <View style={styles.topRow}>
           <View style={styles.brandBlock}>
             <View style={styles.brandRow}>
               <Text style={[styles.title, { color: colors.textPrimary }]}>Street</Text>
               <Ionicons
                 name="flash"
-                size={16}
+                size={18}
                 color={colors.primary}
                 style={styles.brandSpark}
               />
@@ -1183,7 +833,7 @@ export default function HomeScreen() {
             >
               <Ionicons
                 name="notifications-outline"
-                size={18}
+                size={19}
                 color={colors.textPrimary}
               />
               {unreadCount > 0 && (
@@ -1210,61 +860,222 @@ export default function HomeScreen() {
             >
               <Ionicons
                 name={theme === "light" ? "moon-outline" : "sunny-outline"}
-                size={18}
+                size={19}
                 color={colors.textPrimary}
               />
             </TouchableOpacity>
           </View>
         </View>
 
-        {/* ===== SCROLLABLE CONTENT (search + categories + cards + feed) ===== */}
-        <FlatList
-          data={displayData}
-          keyExtractor={(item, index) => item._id || index.toString()}
-          renderItem={({ item, index }) => (
-            <PostCard
-              item={item}
-              index={index}
-              isLiked={likedPosts.includes(item._id)}
-              isSaved={savedPosts.includes(item._id)}
-              onLike={toggleLike}
-              onSave={toggleSave}
-              onOpenProfile={goToUserProfile}
-              onOpenReviews={goToAllReviews}
-              colors={colors}
+        <View style={styles.searchSection}>
+          <View
+            style={[
+              styles.searchBar,
+              { backgroundColor: colors.card, borderColor: colors.inputBorder },
+            ]}
+          >
+            <Ionicons
+              name="search-outline"
+              size={19}
+              color={colors.textSecondary}
+              style={styles.searchIcon}
             />
-          )}
-          showsVerticalScrollIndicator={false}
-          initialNumToRender={5}
-          maxToRenderPerBatch={5}
-          windowSize={5}
-          keyboardDismissMode="on-drag"
-          keyboardShouldPersistTaps="handled"
-          onEndReached={!isSearching ? loadMorePosts : null}
-          onEndReachedThreshold={0.3}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={onRefresh}
-              tintColor={colors.primary}
-              colors={[colors.primary]}
+            <TextInput
+              placeholder="Search skills, professionals..."
+              placeholderTextColor={colors.textTertiary}
+              value={searchQuery}
+              onChangeText={handleSearch}
+              style={[styles.searchInput, { color: colors.textPrimary }]}
+              returnKeyType="search"
             />
-          }
-          ListHeaderComponent={renderListHeader}
-          ListEmptyComponent={renderListEmpty}
-          ListFooterComponent={
-            !isSearching && loading && posts.length > 0 ? (
-              <ActivityIndicator
-                size="small"
-                color={colors.primary}
-                style={styles.footerLoader}
-              />
-            ) : null
-          }
-          contentContainerStyle={styles.listContent}
-        />
+            {searchQuery.length > 0 && (
+              <TouchableOpacity onPress={clearSearch} style={styles.clearButton}>
+                <Ionicons name="close-circle" size={18} color={colors.textTertiary} />
+              </TouchableOpacity>
+            )}
+          </View>
 
-        {/* FAB */}
+          <View
+            style={[
+              styles.cityBar,
+              { backgroundColor: colors.card, borderColor: colors.inputBorder },
+            ]}
+          >
+            <Ionicons
+              name="location-outline"
+              size={15}
+              color={colors.primary}
+              style={styles.cityIcon}
+            />
+            <TextInput
+              style={[styles.cityInput, { color: colors.textPrimary }]}
+              placeholder="Filter by city"
+              placeholderTextColor={colors.textTertiary}
+              value={locationFilter}
+              onChangeText={handleLocationFilter}
+              returnKeyType="search"
+            />
+            {locationFilter.length > 0 ? (
+              <TouchableOpacity onPress={clearLocationFilter} style={styles.clearCity}>
+                <Ionicons name="close-circle" size={16} color={colors.textTertiary} />
+              </TouchableOpacity>
+            ) : (
+              <Ionicons name="chevron-down" size={16} color={colors.textTertiary} />
+            )}
+          </View>
+        </View>
+
+        {!isSearching && (
+          <View style={styles.typeFilterRow}>
+            {[
+              { key: "all", label: "All" },
+              { key: "offer", label: "Offers" },
+              { key: "request", label: "Requests" },
+            ].map((tab) => (
+              <TouchableOpacity
+                key={tab.key}
+                style={[
+                  styles.typeFilterChip,
+                  {
+                    backgroundColor:
+                      postTypeFilter === tab.key ? colors.primary : colors.card,
+                    borderColor:
+                      postTypeFilter === tab.key ? colors.primary : colors.inputBorder,
+                  },
+                ]}
+                onPress={() => setPostTypeFilter(tab.key)}
+                activeOpacity={0.85}
+              >
+                <Text
+                  style={[
+                    styles.typeFilterText,
+                    {
+                      color:
+                        postTypeFilter === tab.key
+                          ? colors.textInverse
+                          : colors.textSecondary,
+                    },
+                  ]}
+                >
+                  {tab.label}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
+
+        {!isSearching && (
+          <View style={styles.discoveryRow}>
+            <TouchableOpacity
+              style={[styles.discoveryCard, { backgroundColor: colors.card, borderColor: colors.inputBorder, borderWidth: 1 }]}
+              onPress={() => navigation.navigate("StoresScreen")}
+              activeOpacity={0.8}
+            >
+              <View style={styles.discoveryHeader}>
+                <View style={[styles.discoveryIconWrap, { backgroundColor: colors.primaryLight }]}>
+                  <Ionicons name="storefront" size={22} color={colors.primary} />
+                </View>
+              </View>
+              <Text style={[styles.discoveryTitle, { color: colors.textPrimary }]}>Street Stores</Text>
+              <Text style={[styles.discoverySub, { color: colors.textSecondary }]} numberOfLines={2}>
+                Buy and sell products near you
+              </Text>
+              <View style={[styles.discoveryBtn, { backgroundColor: colors.primary }]}>
+                <Text style={[styles.discoveryBtnText, { color: colors.textInverse }]}>Shop Now</Text>
+                <Ionicons name="chevron-forward" size={13} color={colors.textInverse} />
+              </View>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.discoveryCard, { backgroundColor: colors.card, borderColor: colors.inputBorder, borderWidth: 1 }]}
+              onPress={() => navigation.navigate("CirclesScreen")}
+              activeOpacity={0.8}
+            >
+              <View style={styles.discoveryHeader}>
+                <View style={[styles.discoveryIconWrap, { backgroundColor: colors.primaryLight }]}>
+                  <Ionicons name="people" size={22} color={colors.primary} />
+                </View>
+              </View>
+              <Text style={[styles.discoveryTitle, { color: colors.textPrimary }]}>Street Circles</Text>
+              <Text style={[styles.discoverySub, { color: colors.textSecondary }]} numberOfLines={2}>
+                Get recommendations from neighbors in your area
+              </Text>
+              <View style={[styles.discoveryBtn, { backgroundColor: colors.primary }]}>
+                <Text style={[styles.discoveryBtnText, { color: colors.textInverse }]}>Explore</Text>
+                <Ionicons name="chevron-forward" size={13} color={colors.textInverse} />
+              </View>
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {isListLoading ? (
+          renderSkeleton()
+        ) : (
+          <FlatList
+            data={displayData}
+            keyExtractor={(item, index) => item._id || index.toString()}
+            renderItem={renderItem}
+            showsVerticalScrollIndicator={false}
+            initialNumToRender={5}
+            maxToRenderPerBatch={5}
+            windowSize={5}
+            onEndReached={!isSearching ? loadMorePosts : null}
+            onEndReachedThreshold={0.3}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={onRefresh}
+                tintColor={colors.primary}
+                colors={[colors.primary]}
+              />
+            }
+            ListEmptyComponent={
+              isEmpty ? (
+                <View style={styles.emptyContainer}>
+                  <View
+                    style={[
+                      styles.emptyIconWrap,
+                      { backgroundColor: colors.inputBackground },
+                    ]}
+                  >
+                    <Ionicons
+                      name={isSearching ? "search-outline" : "cube-outline"}
+                      size={28}
+                      color={colors.textTertiary}
+                    />
+                  </View>
+                  <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>
+                    {isSearching
+                      ? "No results found"
+                      : postTypeFilter === "offer"
+                      ? "No service offers yet"
+                      : postTypeFilter === "request"
+                      ? "No service requests yet"
+                      : "No posts yet"}
+                  </Text>
+                  <Text style={[styles.emptySubtitle, { color: colors.textTertiary }]}>
+                    {isSearching
+                      ? "Try adjusting your search terms or location filter"
+                      : postTypeFilter === "request"
+                      ? "Be the first to request a service in your area."
+                      : "Be the first to create a service post!"}
+                  </Text>
+                </View>
+              ) : null
+            }
+            ListFooterComponent={
+              !isSearching && loading && posts.length > 0 ? (
+                <ActivityIndicator
+                  size="small"
+                  color={colors.primary}
+                  style={styles.footerLoader}
+                />
+              ) : null
+            }
+            contentContainerStyle={styles.listContent}
+          />
+        )}
+
         <Animated.View
           style={[styles.fabWrap, { transform: [{ scale: fabScale }] }]}
           pointerEvents="box-none"
@@ -1274,7 +1085,7 @@ export default function HomeScreen() {
               styles.floatingButton,
               { backgroundColor: colors.primary, shadowColor: colors.primary },
             ]}
-            onPress={() => navigation.navigate("CreatePostScreen")}
+            onPress={() => setShowCreateChoice(true)}
             onPressIn={handleFabPressIn}
             onPressOut={handleFabPressOut}
             activeOpacity={1}
@@ -1284,7 +1095,11 @@ export default function HomeScreen() {
         </Animated.View>
       </View>
 
-      {/* ===== NOTIFICATION MODAL ===== */}
+      <CreatePostChoiceScreen
+        visible={showCreateChoice}
+        onClose={() => setShowCreateChoice(false)}
+      />
+
       <Modal
         visible={notificationModalVisible}
         transparent={true}
@@ -1292,29 +1107,15 @@ export default function HomeScreen() {
         onRequestClose={() => setNotificationModalVisible(false)}
       >
         <View style={styles.modalOverlay}>
-          <View
-            style={[
-              styles.notificationModalContainer,
-              { backgroundColor: colors.card },
-            ]}
-          >
-            <View
-              style={[
-                styles.notificationModalHeader,
-                { borderBottomColor: colors.inputBorder },
-              ]}
-            >
-              <Text
-                style={[styles.notificationModalTitle, { color: colors.textPrimary }]}
-              >
+          <View style={[styles.notificationModalContainer, { backgroundColor: colors.card }]}>
+            <View style={[styles.notificationModalHeader, { borderBottomColor: colors.inputBorder }]}>
+              <Text style={[styles.notificationModalTitle, { color: colors.textPrimary }]}>
                 Notifications
               </Text>
               <View style={styles.notificationModalActions}>
                 {unreadCount > 0 && (
                   <TouchableOpacity onPress={handleMarkAllRead} activeOpacity={0.7}>
-                    <Text
-                      style={[styles.markAllReadText, { color: colors.primary }]}
-                    >
+                    <Text style={[styles.markAllReadText, { color: colors.primary }]}>
                       Mark all read
                     </Text>
                   </TouchableOpacity>
@@ -1336,12 +1137,7 @@ export default function HomeScreen() {
                   size={44}
                   color={colors.textTertiary}
                 />
-                <Text
-                  style={[
-                    styles.emptyNotificationsText,
-                    { color: colors.textTertiary },
-                  ]}
-                >
+                <Text style={[styles.emptyNotificationsText, { color: colors.textTertiary }]}>
                   No notifications yet
                 </Text>
               </View>
@@ -1378,41 +1174,37 @@ export default function HomeScreen() {
   );
 }
 
-// ========================================
-// STYLES
-// ========================================
 const styles = StyleSheet.create({
   safeArea: { flex: 1 },
-  container: { flex: 1, paddingHorizontal: 16, paddingTop: 24 },
+  container: { flex: 1, paddingHorizontal: 16, paddingTop: 30 },
 
-  // ===== STATIC BRAND HEADER =====
   topRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "flex-start",
-    marginBottom: 12,
+    marginBottom: 16,
     paddingHorizontal: 2,
   },
   brandBlock: { flex: 1, paddingRight: 8 },
   brandRow: { flexDirection: "row", alignItems: "center" },
   title: {
-    fontSize: 26,
+    fontSize: 28,
     fontWeight: "800",
     letterSpacing: -0.8,
-    lineHeight: 30,
+    lineHeight: 32,
   },
   brandSpark: { marginLeft: -2, marginTop: 2 },
   subtitle: {
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: "500",
     marginTop: 2,
     letterSpacing: 0.1,
   },
-  topButtons: { flexDirection: "row", gap: 8, paddingTop: 2 },
+  topButtons: { flexDirection: "row", gap: 8, paddingTop: 4 },
   iconButton: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
@@ -1431,18 +1223,17 @@ const styles = StyleSheet.create({
   },
   bellBadgeText: { color: "#FFFFFF", fontSize: 9.5, fontWeight: "800" },
 
-  // ===== SCROLLABLE HEADER (inside FlatList) =====
-  searchSection: { marginBottom: 12, gap: 6 },
+  searchSection: { marginBottom: 14, gap: 8 },
   searchBar: {
     flexDirection: "row",
     alignItems: "center",
     borderRadius: 14,
     borderWidth: 1,
     paddingHorizontal: 14,
-    height: 46,
+    height: 48,
   },
   searchIcon: { marginRight: 8 },
-  searchInput: { flex: 1, fontSize: 14, fontWeight: "500", paddingVertical: 0 },
+  searchInput: { flex: 1, fontSize: 14.5, fontWeight: "500", paddingVertical: 0 },
   clearButton: { padding: 2 },
 
   cityBar: {
@@ -1451,90 +1242,35 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1,
     paddingHorizontal: 12,
-    height: 38,
+    height: 42,
     alignSelf: "flex-start",
-    minWidth: 170,
+    minWidth: 180,
   },
   cityIcon: { marginRight: 6 },
   cityInput: {
     flex: 1,
-    fontSize: 12.5,
+    fontSize: 13,
     fontWeight: "600",
     paddingVertical: 0,
     marginRight: 6,
   },
   clearCity: { padding: 2 },
 
-  categorySection: { marginBottom: 12 },
-  categoryList: { paddingHorizontal: 2, paddingRight: 16, gap: 8 },
-  categoryChip: {
-    height: 36,
-    paddingHorizontal: 18,
-    borderRadius: 18,
+  typeFilterRow: {
+    flexDirection: "row",
+    gap: 8,
+    marginBottom: 14,
+    paddingHorizontal: 2,
+  },
+  typeFilterChip: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 12,
     borderWidth: 1,
     alignItems: "center",
-    justifyContent: "center",
   },
-  categoryText: { fontWeight: "600", fontSize: 13 },
+  typeFilterText: { fontSize: 13, fontWeight: "700" },
 
-  discoveryRow: {
-    flexDirection: "row",
-    gap: 10,
-    marginBottom: 12,
-    paddingHorizontal: 2,
-  },
-  discoveryCard: {
-    flex: 1,
-    borderRadius: 16,
-    padding: 12,
-    justifyContent: "space-between",
-    minHeight: 148,
-  },
-  discoveryHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 8,
-  },
-  discoveryIconWrap: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  discoveryTitle: {
-    fontSize: 13.5,
-    fontWeight: "800",
-    letterSpacing: -0.2,
-    marginBottom: 2,
-  },
-  discoverySub: { fontSize: 11, lineHeight: 14, marginBottom: 10 },
-  discoveryBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 8,
-    borderRadius: 10,
-    gap: 4,
-  },
-  discoveryBtnText: { fontSize: 11.5, fontWeight: "700" },
-
-  feedLabel: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    marginBottom: 10,
-    paddingHorizontal: 2,
-  },
-  feedLabelText: {
-    fontSize: 14,
-    fontWeight: "800",
-    letterSpacing: -0.2,
-  },
-  feedLabelLine: { flex: 1, height: 1 },
-
-  // ===== POST CARDS =====
   cardWrapper: { marginBottom: 14 },
   card: {
     borderRadius: 20,
@@ -1545,72 +1281,97 @@ const styles = StyleSheet.create({
     shadowRadius: 12,
     elevation: 2,
   },
-  cardHeader: { flexDirection: "row", alignItems: "center", marginBottom: 12 },
+  cardHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 10,
+  },
   avatarWrap: { position: "relative", marginRight: 12 },
   avatarContainer: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
+    width: 50,
+    height: 50,
+    borderRadius: 25,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1.5,
     overflow: "hidden",
   },
-  avatarImage: { width: 46, height: 46, borderRadius: 23 },
-  avatarText: { fontWeight: "700", fontSize: 17 },
+  avatarImage: { width: 50, height: 50, borderRadius: 25 },
+  avatarText: { fontWeight: "700", fontSize: 19 },
   onlineDot: {
     position: "absolute",
     bottom: 0,
     right: 0,
-    width: 12,
-    height: 12,
-    borderRadius: 6,
+    width: 13,
+    height: 13,
+    borderRadius: 6.5,
     borderWidth: 2,
   },
   headerInfo: { flex: 1, paddingRight: 8 },
-  nameRow: { flexDirection: "row", alignItems: "center", gap: 4, marginBottom: 2 },
-  name: { fontWeight: "700", fontSize: 15.5, letterSpacing: -0.2, flexShrink: 1 },
+  name: {
+    fontWeight: "700",
+    fontSize: 16,
+    letterSpacing: -0.2,
+    marginBottom: 2,
+  },
+  skillRow: { flexDirection: "row", alignItems: "center", marginBottom: 3 },
+  skill: {
+    fontSize: 13,
+    fontWeight: "600",
+    maxWidth: "85%",
+    marginRight: 4,
+  },
   verifiedIcon: {},
-  skill: { fontSize: 12.5, fontWeight: "600", marginBottom: 3 },
   locationRow: { flexDirection: "row", alignItems: "center", gap: 3 },
-  locationText: { fontSize: 11, fontWeight: "500", flexShrink: 1 },
+  locationText: { fontSize: 11.5, fontWeight: "500" },
   ratingPill: {
     flexDirection: "row",
     alignItems: "center",
     gap: 3,
-    paddingVertical: 4,
-    paddingHorizontal: 9,
-    borderRadius: 12,
+    paddingVertical: 5,
+    paddingHorizontal: 10,
+    borderRadius: 14,
   },
-  ratingPillText: { fontSize: 12, fontWeight: "700", color: "#92400E" },
-  newPill: { paddingVertical: 4, paddingHorizontal: 10, borderRadius: 12 },
-  newPillText: {
-    fontSize: 11,
+  ratingPillText: { fontSize: 12.5, fontWeight: "700", color: "#92400E" },
+
+  typeBadgeRow: {
+    flexDirection: "row",
+    marginBottom: 8,
+  },
+  typeBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  typeBadgeText: {
+    fontSize: 10,
     fontWeight: "800",
-    letterSpacing: 0.2,
-    textTransform: "uppercase",
+    letterSpacing: 0.4,
   },
+
   description: {
     fontSize: 14,
     lineHeight: 20,
     fontWeight: "400",
     marginBottom: 12,
   },
- mediaBleed: {
-  marginHorizontal: -14,   // cancels card's 14px padding → bleeds to card edges
-  marginBottom: 12,
-},
-media: {
-  width: "100%",
-  aspectRatio: 1.5,
-  backgroundColor: "#E2E8F0",
-  // borderRadius removed — sharp edges like Facebook
-},
+  media: {
+    width: "100%",
+    aspectRatio: 1.5,
+    borderRadius: 14,
+    backgroundColor: "#E2E8F0",
+    marginBottom: 12,
+  },
   tagRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 12 },
   tag: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10 },
   tagText: { fontSize: 12, fontWeight: "600" },
   divider: { height: 1, marginBottom: 8 },
-  actionRow: { flexDirection: "row", alignItems: "center", gap: 4, marginBottom: 12 },
+  actionRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    marginBottom: 12,
+  },
   actionButton: {
     flexDirection: "row",
     alignItems: "center",
@@ -1623,24 +1384,39 @@ media: {
   actionButtonText: { fontWeight: "600", fontSize: 13.5 },
 
   viewProfileButton: {
-    height: 50,
-    paddingHorizontal: 16,
+    height: 52,
+    paddingHorizontal: 18,
     borderRadius: 14,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     borderWidth: 1.5,
   },
-  viewProfileLeft: { flexDirection: "row", alignItems: "center", gap: 8 },
-  viewProfileText: { fontWeight: "700", fontSize: 14, letterSpacing: 0.1 },
+  viewProfileLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  viewProfileText: {
+    fontWeight: "700",
+    fontSize: 14.5,
+    letterSpacing: 0.1,
+  },
   viewProfilePricePill: {
     paddingVertical: 5,
     paddingHorizontal: 12,
     borderRadius: 14,
   },
-  viewProfilePriceText: { fontWeight: "800", fontSize: 13 },
+  viewProfilePriceText: {
+    fontWeight: "800",
+    fontSize: 13,
+  },
 
-  fabWrap: { position: "absolute", bottom: 24, right: 20 },
+  fabWrap: {
+    position: "absolute",
+    bottom: 24,
+    right: 20,
+  },
   floatingButton: {
     width: 54,
     height: 54,
@@ -1652,27 +1428,24 @@ media: {
     shadowRadius: 14,
     elevation: 8,
   },
-
-  skeletonContainer: { gap: 14, paddingTop: 4 },
-  skeletonCard: { borderRadius: 20, borderWidth: 1, padding: 14, marginBottom: 14 },
+  skeletonContainer: { flex: 1, gap: 14, paddingTop: 4 },
+  skeletonCard: {
+    borderRadius: 20,
+    borderWidth: 1,
+    padding: 14,
+    marginBottom: 14,
+  },
   skeletonHeader: { flexDirection: "row", alignItems: "center", marginBottom: 12 },
-  skeletonAvatar: { width: 46, height: 46, borderRadius: 23 },
+  skeletonAvatar: { width: 50, height: 50, borderRadius: 25 },
   skeletonText: { height: 13, borderRadius: 6, marginBottom: 8, width: "60%" },
   skeletonTextShort: { height: 11, borderRadius: 6, width: "35%" },
   skeletonBodyLine: { height: 12, borderRadius: 6, marginBottom: 8, width: "92%" },
-  skeletonBodyLineShort: {
-    height: 12,
-    borderRadius: 6,
-    marginBottom: 14,
-    width: "58%",
-  },
+  skeletonBodyLineShort: { height: 12, borderRadius: 6, marginBottom: 14, width: "58%" },
   skeletonMedia: { height: 200, borderRadius: 14 },
-
   emptyContainer: {
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: 60,
-    paddingHorizontal: 20,
+    paddingVertical: 80,
   },
   emptyIconWrap: {
     width: 60,
@@ -1689,18 +1462,8 @@ media: {
     maxWidth: 260,
     lineHeight: 18,
   },
-  retryBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    paddingVertical: 11,
-    paddingHorizontal: 22,
-    borderRadius: 12,
-    marginTop: 16,
-  },
-  retryBtnText: { fontSize: 13.5, fontWeight: "700" },
   footerLoader: { marginVertical: 20 },
-  listContent: { paddingBottom: 100 },
+  listContent: { paddingBottom: 100, paddingTop: 4 },
 
   modalOverlay: {
     flex: 1,
@@ -1747,7 +1510,12 @@ media: {
   notificationTitle: { fontSize: 14.5, fontWeight: "600", marginBottom: 2 },
   notificationMessage: { fontSize: 13, marginBottom: 2, lineHeight: 18 },
   notificationTime: { fontSize: 11.5 },
-  unreadDot: { width: 8, height: 8, borderRadius: 4, marginLeft: 6 },
+  unreadDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    marginLeft: 6,
+  },
   emptyNotifications: {
     alignItems: "center",
     justifyContent: "center",
@@ -1755,4 +1523,54 @@ media: {
   },
   emptyNotificationsText: { fontSize: 15, marginTop: 10 },
   notificationLoader: { paddingVertical: 14 },
+
+  discoveryRow: {
+    flexDirection: "row",
+    gap: 12,
+    marginBottom: 16,
+    paddingHorizontal: 2,
+  },
+  discoveryCard: {
+    flex: 1,
+    borderRadius: 18,
+    padding: 14,
+    justifyContent: "space-between",
+    minHeight: 172,
+  },
+  discoveryHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 12,
+  },
+  discoveryIconWrap: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  discoveryTitle: {
+    fontSize: 15,
+    fontWeight: "800",
+    letterSpacing: -0.2,
+    marginBottom: 4,
+  },
+  discoverySub: {
+    fontSize: 12,
+    lineHeight: 16,
+    marginBottom: 14,
+  },
+  discoveryBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 9,
+    borderRadius: 10,
+    gap: 4,
+  },
+  discoveryBtnText: {
+    fontSize: 12,
+    fontWeight: "700",
+  },
 });

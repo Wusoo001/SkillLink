@@ -41,6 +41,10 @@ import CirclesScreen from "./src/screens/CirclesScreen";
 import CircleDetailScreen from "./src/screens/CircleDetailScreen";
 import CreateRequestScreen from "./src/screens/CreateRequestScreen";
 import RequestDetailScreen from "./src/screens/RequestDetailScreen";
+import CreateServiceRequestScreen from "./src/screens/CreateServiceRequestScreen";
+import CreateNegotiationScreen from "./src/screens/CreateNegotiationScreen";
+import NegotiationScreen from "./src/screens/NegotiationScreen";
+import MyNegotiationsScreen from "./src/screens/MyNegotiationsScreen";
 
 
 const linking = {
@@ -166,6 +170,10 @@ function AppStack() {
       <Stack.Screen name="CircleDetail" component={CircleDetailScreen} />
       <Stack.Screen name="CreateRequest" component={CreateRequestScreen} />
       <Stack.Screen name="RequestDetail" component={RequestDetailScreen} />
+      <Stack.Screen name="CreateServiceRequest" component={CreateServiceRequestScreen} options={{ title: "Request Service" }} />
+      <Stack.Screen name="CreateNegotiation" component={CreateNegotiationScreen} />
+      <Stack.Screen name="Negotiation" component={NegotiationScreen} />
+      <Stack.Screen name="MyNegotiations" component={MyNegotiationsScreen} />
     </Stack.Navigator>
   );
 }

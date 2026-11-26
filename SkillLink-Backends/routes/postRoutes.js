@@ -28,20 +28,76 @@ router.post("/", async (req, res) => {
     const user = await User.findById(userId);
     if (!user) return res.status(401).json({ message: "User not found" });
 
-    const { skill, description, tags, location, locationCity, locationState, locationCountry, media, price, mediaType } = req.body;
+    const {
+      type = "offer",
+      pricingMode = "fixed",
+      skill,
+      description,
+      tags,
+      location,
+      locationCity,
+      locationState,
+      locationCountry,
+      media,
+      mediaType,
+      price,
+      budgetMin,
+      budgetMax,
+      preferredDate,
+    } = req.body;
+
+    // ===== Direction-specific validation =====
+    if (!["offer", "request"].includes(type)) {
+      return res.status(400).json({ message: "Invalid post type" });
+    }
+
+    if (type === "offer") {
+      if (!["fixed", "negotiable"].includes(pricingMode)) {
+        return res.status(400).json({ message: "Invalid pricing mode" });
+      }
+      if (pricingMode === "fixed") {
+        const priceNum = Number(price);
+        const MIN_PRICE = Number(process.env.MIN_BOOKING_PRICE) || 5000;
+        if (!priceNum || isNaN(priceNum) || priceNum < MIN_PRICE) {
+          return res.status(400).json({
+            message: `Fixed-price offers must be at least ₦${MIN_PRICE.toLocaleString()}.`,
+          });
+        }
+      }
+      // negotiable → price optional, can be null or a suggested number
+    }
+
+    if (type === "request") {
+      if (budgetMin != null && budgetMax != null && Number(budgetMin) > Number(budgetMax)) {
+        return res.status(400).json({ message: "Budget min cannot exceed max" });
+      }
+    }
+
     const post = new Post({
       user: user._id,
       name: user.name,
+      type,
+      pricingMode: type === "offer" ? pricingMode : undefined,
       skill,
       description,
-      price: Number(price),
+      price:
+        type === "offer" && price != null && price !== "" ? Number(price) : null,
+      budgetMin:
+        type === "request" && budgetMin != null && budgetMin !== ""
+          ? Number(budgetMin)
+          : null,
+      budgetMax:
+        type === "request" && budgetMax != null && budgetMax !== ""
+          ? Number(budgetMax)
+          : null,
+      preferredDate: type === "request" && preferredDate ? new Date(preferredDate) : null,
       tags: tags || [],
       location: location || "",
       locationCity: locationCity || "",
       locationState: locationState || "",
       locationCountry: locationCountry || "Nigeria",
       media: media || null,
-      mediaType: mediaType || "image"
+      mediaType: mediaType || "image",
     });
 
     await post.save();
@@ -61,12 +117,18 @@ router.get("/", optionalAuth, async (req, res) => {
   try {
     const page = parseInt(req.query.page) || 1;
     const limit = parseInt(req.query.limit) || 20;
-    const totalPosts = await Post.countDocuments();
+    const typeFilter = req.query.type; // "offer" | "request" | undefined
+
+    const feedFilter = {};
+    if (typeFilter === "offer" || typeFilter === "request") {
+      feedFilter.type = typeFilter;
+    }
+
+    const totalPosts = await Post.countDocuments(feedFilter);
 
     // Ranking considers the most recent N posts, then paginates by score.
-    // Older posts beyond this pool fall off the ranked feed by design.
     const CANDIDATE_POOL = 500;
-    const posts = await Post.find()
+    const posts = await Post.find(feedFilter)
       .populate("user", "name profileImage email lastActive rating jobsCompleted isVerified")
       .sort({ createdAt: -1 })
       .limit(CANDIDATE_POOL);
@@ -76,7 +138,6 @@ router.get("/", optionalAuth, async (req, res) => {
     let countMap = {};
 
     if (postIds.length > 0) {
-      // Single aggregation to get total count AND latest 3 reviews per post
       const reviewData = await Review.aggregate([
         { $match: { post: { $in: postIds } } },
         { $sort: { createdAt: -1 } },
@@ -121,44 +182,35 @@ router.get("/", optionalAuth, async (req, res) => {
       reviewCount: countMap[post._id.toString()] || 0,
     }));
 
-    // ============ FEED RANKING (new) ============
+    // ============ FEED RANKING ============
     const now = Date.now();
     const viewerCity = (req.user?.locationDetails?.city || "").toLowerCase().trim();
 
     const scored = postsWithReviews.map(post => {
-      // 1. Provider reputation — 35%
       const ratingNorm = Math.min(post.user?.rating || 0, 5) / 5;
       const jobsNorm = Math.min(post.user?.jobsCompleted || 0, 100) / 100;
       const reputation = (ratingNorm * 0.6 + jobsNorm * 0.4) * 35;
 
-      // 2. Freshness — 25% (linear decay over 48h)
       const hoursSince = (now - new Date(post.createdAt).getTime()) / 3600000;
       const freshness = Math.max(0, 1 - hoursSince / 48) * 25;
 
-      // 3. Location match — 15%
-      // NOTE: depends on Post.locationCity being saved on create (pending B5).
       const postCity = (post.locationCity || "").toLowerCase().trim();
       const locationScore = (viewerCity && postCity && viewerCity === postCity) ? 15 : 0;
 
-      // 4. Engagement — 15% (reviews weighted 3x likes, capped at 50 raw points)
       const engagementRaw = (post.likesCount || 0) + (post.reviewCount || 0) * 3;
       const engagement = (Math.min(engagementRaw, 50) / 50) * 15;
 
-      // 5. Verification — 10%
       const verification = post.user?.isVerified ? 10 : 0;
 
       const score = reputation + freshness + locationScore + engagement + verification;
-
       return { ...post, rankingScore: Math.round(score * 10) / 10 };
     });
 
-    // Sort by score desc, tie-break by recency
     scored.sort((a, b) => {
       if (b.rankingScore !== a.rankingScore) return b.rankingScore - a.rankingScore;
       return new Date(b.createdAt) - new Date(a.createdAt);
     });
 
-    // Paginate the ranked list
     const start = (page - 1) * limit;
     const pagedPosts = scored.slice(start, start + limit);
 
@@ -187,6 +239,11 @@ router.get("/search", async (req, res) => {
 
     let filter = {};
     let nameMatchedUserIds = [];
+
+        // Support filtering search results by post type
+    if (req.query.type === "offer" || req.query.type === "request") {
+      filter.type = req.query.type;
+    }
 
     // 1. If there's a text query, find users whose NAME matches
     if (q && q.trim().length > 0) {
@@ -383,10 +440,38 @@ router.put("/:id", protect, async (req, res) => {
     }
 
     // Allowed fields to update
-    const { skill, description, price, tags, location, locationCity, locationState, locationCountry, media, mediaType } = req.body;
+    const {
+    skill, description, price, tags,
+    location, locationCity, locationState, locationCountry,
+    media, mediaType,
+    pricingMode, budgetMin, budgetMax, preferredDate,
+    } = req.body;
+
     if (skill !== undefined) post.skill = skill;
     if (description !== undefined) post.description = description;
-    if (price !== undefined) post.price = Number(price);
+    if (pricingMode !== undefined && post.type === "offer") {
+      if (!["fixed", "negotiable"].includes(pricingMode)) {
+        return res.status(400).json({ message: "Invalid pricing mode" });
+      }
+      post.pricingMode = pricingMode;
+    }
+    if (price !== undefined) {
+      const priceNum = price === null || price === "" ? null : Number(price);
+      if (post.type === "offer" && post.pricingMode === "fixed") {
+        const MIN_PRICE = Number(process.env.MIN_BOOKING_PRICE) || 5000;
+        if (!priceNum || priceNum < MIN_PRICE) {
+          return res.status(400).json({
+            message: `Fixed-price offers must be at least ₦${MIN_PRICE.toLocaleString()}.`,
+          });
+        }
+      }
+      post.price = priceNum;
+    }
+    if (post.type === "request") {
+      if (budgetMin !== undefined) post.budgetMin = budgetMin === null ? null : Number(budgetMin);
+      if (budgetMax !== undefined) post.budgetMax = budgetMax === null ? null : Number(budgetMax);
+      if (preferredDate !== undefined) post.preferredDate = preferredDate ? new Date(preferredDate) : null;
+    }
     if (tags !== undefined) post.tags = tags || [];
     if (location !== undefined) post.location = location || "";
     if (locationCity !== undefined) post.locationCity = locationCity || "";

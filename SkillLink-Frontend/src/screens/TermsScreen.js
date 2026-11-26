@@ -74,7 +74,7 @@ export default function TermsScreen() {
         )}
 
         {renderSection("6. Payments & Escrow", colors,
-          "• All payments are processed via licensed providers\n• Funds are held in escrow until job completion is confirmed\n• Street charges a service fee on each transaction\n• Refunds are subject to our dispute policy"
+          "• All payments are processed via licensed providers\n• Funds are held in escrow until job completion is confirmed\n• Street charges a service fee on each transaction\n• Minimum booking amount: ₦5,000 — smaller transactions are not economical to escrow safely\n• Refunds are subject to our dispute policy"
         )}
 
         {renderSection("7. Prohibited Conduct", colors,

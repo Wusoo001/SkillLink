@@ -825,6 +825,102 @@ export const searchUsers = async (query, limit = 10) => {
     return { success: false, data: [] };
   }
 };
+
+// ================================
+// NEGOTIATIONS
+// ================================
+
+export const createNegotiation = async (payload) => {
+  try {
+    const res = await api.post("/negotiations", payload);
+    return res.data;
+  } catch (error) {
+    return {
+      success: false,
+      message: error.response?.data?.message || "Failed to create negotiation",
+    };
+  }
+};
+
+export const getNegotiations = async (role = "all", status = null, page = 1, limit = 20) => {
+  try {
+    let url = `/negotiations?role=${role}&page=${page}&limit=${limit}`;
+    if (status) url += `&status=${status}`;
+    const res = await api.get(url);
+    return res.data;
+  } catch (error) {
+    return { success: false, data: [] };
+  }
+};
+
+export const getNegotiationById = async (id) => {
+  try {
+    const res = await api.get(`/negotiations/${id}`);
+    return res.data;
+  } catch (error) {
+    return {
+      success: false,
+      message: error.response?.data?.message || "Failed to load negotiation",
+    };
+  }
+};
+
+export const counterNegotiation = async (id, payload) => {
+  try {
+    const res = await api.post(`/negotiations/${id}/counter`, payload);
+    return res.data;
+  } catch (error) {
+    return {
+      success: false,
+      message: error.response?.data?.message || "Failed to counter",
+    };
+  }
+};
+
+export const acceptNegotiation = async (id) => {
+  try {
+    const res = await api.post(`/negotiations/${id}/accept`, {});
+    return res.data;
+  } catch (error) {
+    return {
+      success: false,
+      message: error.response?.data?.message || "Failed to accept",
+    };
+  }
+};
+
+export const rejectNegotiation = async (id, reason = "") => {
+  try {
+    const res = await api.post(`/negotiations/${id}/reject`, { reason });
+    return res.data;
+  } catch (error) {
+    return {
+      success: false,
+      message: error.response?.data?.message || "Failed to reject",
+    };
+  }
+};
+
+export const cancelNegotiation = async (id) => {
+  try {
+    const res = await api.post(`/negotiations/${id}/cancel`, {});
+    return res.data;
+  } catch (error) {
+    return {
+      success: false,
+      message: error.response?.data?.message || "Failed to cancel",
+    };
+  }
+};
+
+export const getMyNegotiationForPost = async (postId) => {
+  try {
+    const res = await api.get(`/negotiations/by-post/${postId}`);
+    return res.data;
+  } catch (error) {
+    return { success: false, data: null };
+  }
+};
 // ================================
 // EXPORT API INSTANCE (if needed)
 // ================================

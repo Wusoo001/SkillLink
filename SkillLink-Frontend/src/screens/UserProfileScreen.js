@@ -1,5 +1,5 @@
-import { useNavigation, useRoute, useFocusEffect } from "@react-navigation/native";
-import { useContext, useState, useCallback, useRef } from "react";
+import { useNavigation, useRoute } from "@react-navigation/native";
+import { useContext, useEffect, useState, useCallback, useRef } from "react";
 import {
   View,
   Text,
@@ -13,10 +13,11 @@ import {
   Alert,
   Platform,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { Ionicons } from "@expo/vector-icons";
 
+import { useFocusEffect } from "@react-navigation/native";
 import { AuthContext } from "../../context/AuthContext";
 import { api, deletePost, savePost, likePost, unlikePost, getUserPosts } from "../services/api";
 import { useTheme } from "../context/ThemeContext";
@@ -24,9 +25,6 @@ import { isUserActive } from "../utils/helpers";
 import ReportModal from "./ReportModal";
 import BookingSheet from "../components/BookingSheet";
 
-// ==============================
-// VideoItem
-// ==============================
 const VideoItem = ({ uri, style }) => {
   const player = useVideoPlayer(uri, (p) => {
     p.loop = false;
@@ -43,9 +41,6 @@ const VideoItem = ({ uri, style }) => {
   );
 };
 
-// ==============================
-// PostItem Component
-// ==============================
 const PostItem = ({
   item,
   userId,
@@ -94,6 +89,65 @@ const PostItem = ({
     });
   };
 
+  // ===== CTA logic =====
+  const isRequest = (item.type || "offer") === "request";
+  const isNegotiable = item.pricingMode === "negotiable";
+  const canBookFixed = !isOwnPost && !isRequest && !isNegotiable && Number(item.price) > 0;
+  const canMakeOffer = !isOwnPost && !isRequest && isNegotiable;
+  const canSubmitProposal = !isOwnPost && isRequest;
+  const hasAction = canBookFixed || canMakeOffer || canSubmitProposal;
+
+  const getPriceLabel = () => {
+    if (isRequest) {
+      if (item.budgetMin && item.budgetMax) {
+        return `₦${Number(item.budgetMin).toLocaleString()}–₦${Number(item.budgetMax).toLocaleString()}`;
+      }
+      if (item.budgetMin) return `From ₦${Number(item.budgetMin).toLocaleString()}`;
+      if (item.budgetMax) return `Up to ₦${Number(item.budgetMax).toLocaleString()}`;
+      return "Open budget";
+    }
+    if (isNegotiable) {
+      return item.price ? `From ₦${Number(item.price).toLocaleString()}` : "Negotiable";
+    }
+    return `₦${Number(item.price || 0).toLocaleString()}`;
+  };
+
+  const getCtaLabel = () => {
+    if (canBookFixed) return "Book This Service";
+    if (canMakeOffer) return "Make an Offer";
+    if (canSubmitProposal) return "Submit Proposal";
+    return null;
+  };
+
+  const handleCtaPress = () => {
+    if (canBookFixed) {
+      onBook && onBook(item);
+      return;
+    }
+    if (canMakeOffer) {
+      navigation.navigate("CreateNegotiation", {
+        mode: "make-offer",
+        postId: item._id,
+        postSkill: item.skill,
+        postTitle: item.description,
+        askingAmount: item.price || null,
+        otherPartyName: item.user?.name || "the provider",
+      });
+      return;
+    }
+    if (canSubmitProposal) {
+      navigation.navigate("CreateNegotiation", {
+        mode: "submit-proposal",
+        postId: item._id,
+        postSkill: item.skill,
+        postTitle: item.description,
+        askingAmount: item.budgetMax || null,
+        otherPartyName: item.user?.name || "the customer",
+      });
+      return;
+    }
+  };
+
   return (
     <View
       style={[
@@ -105,6 +159,34 @@ const PostItem = ({
         },
       ]}
     >
+      <View style={styles.typeRow}>
+        <View
+          style={[
+            styles.typeBadge,
+            {
+              backgroundColor: isRequest ? colors.warning + "20" : colors.primaryLight,
+            },
+          ]}
+        >
+          <Text
+            style={[
+              styles.typeBadgeText,
+              { color: isRequest ? colors.warning : colors.primary },
+            ]}
+          >
+            {isRequest ? "REQUEST" : "OFFER"}
+          </Text>
+        </View>
+        {item.skill ? (
+          <Text
+            style={[styles.skillInline, { color: colors.textSecondary }]}
+            numberOfLines={1}
+          >
+            {item.skill}
+          </Text>
+        ) : null}
+      </View>
+
       <View style={styles.postHeader}>
         <Text
           style={[styles.description, { color: colors.textPrimary }]}
@@ -132,15 +214,11 @@ const PostItem = ({
         )}
       </View>
 
-      {/* Media — edge-to-edge */}
-      {item.media && (
-        <View style={styles.mediaBleed}>
-          {item.mediaType === "image" ? (
-            <Image source={{ uri: item.media }} style={styles.mediaImage} resizeMode="cover" />
-          ) : (
-            <VideoItem uri={item.media} style={styles.mediaVideo} />
-          )}
-        </View>
+      {item.media && item.mediaType === "image" && (
+        <Image source={{ uri: item.media }} style={styles.mediaImage} resizeMode="cover" />
+      )}
+      {item.media && item.mediaType === "video" && (
+        <VideoItem uri={item.media} style={styles.mediaVideo} />
       )}
 
       {item.tags?.length > 0 && (
@@ -213,32 +291,29 @@ const PostItem = ({
         </TouchableOpacity>
       </View>
 
-      <Animated.View style={{ transform: [{ scale: bookScale }] }}>
-        <TouchableOpacity
-          style={[
-            styles.bookButton,
-            { backgroundColor: colors.primary, shadowColor: colors.primary },
-          ]}
-          onPress={() => onBook && onBook(item)}
-          onPressIn={handlePressIn}
-          onPressOut={handlePressOut}
-          activeOpacity={0.9}
-        >
-          <Text style={styles.bookButtonText}>Book This Service</Text>
-          <View style={styles.bookPricePill}>
-            <Text style={styles.bookPriceText}>
-              ₦{item.price?.toLocaleString?.() ?? item.price}
-            </Text>
-          </View>
-        </TouchableOpacity>
-      </Animated.View>
+      {hasAction && (
+        <Animated.View style={{ transform: [{ scale: bookScale }] }}>
+          <TouchableOpacity
+            style={[
+              styles.bookButton,
+              { backgroundColor: colors.primary, shadowColor: colors.primary },
+            ]}
+            onPress={handleCtaPress}
+            onPressIn={handlePressIn}
+            onPressOut={handlePressOut}
+            activeOpacity={0.9}
+          >
+            <Text style={styles.bookButtonText}>{getCtaLabel()}</Text>
+            <View style={styles.bookPricePill}>
+              <Text style={styles.bookPriceText}>{getPriceLabel()}</Text>
+            </View>
+          </TouchableOpacity>
+        </Animated.View>
+      )}
     </View>
   );
 };
 
-// ==============================
-// Main Screen
-// ==============================
 export default function UserProfileScreen() {
   const navigation = useNavigation();
   const route = useRoute();
@@ -253,70 +328,53 @@ export default function UserProfileScreen() {
   const [userInfo, setUserInfo] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [loadError, setLoadError] = useState(false);
+  const [resetKey, setResetKey] = useState(0);
 
   const [likedPosts, setLikedPosts] = useState([]);
   const [savedPosts, setSavedPosts] = useState([]);
 
   const [reportModalVisible, setReportModalVisible] = useState(false);
+
   const [bookingSheetVisible, setBookingSheetVisible] = useState(false);
   const [selectedPost, setSelectedPost] = useState(null);
 
-  // Race-condition guard — only the latest request wins
-  const loadRequestIdRef = useRef(0);
-
-  // String comparison — safe against ObjectId vs string
-  const isOwnProfile =
-    String(user?._id || "") === String(resolvedUserId || "");
+  const isOwnProfile = user?._id === resolvedUserId;
   const userActive = isUserActive(userInfo?.lastActive);
-  const hasReviews = Number(userInfo?.rating || 0) > 0;
 
-  // ===== LOAD (race-safe + silent refresh support) =====
-  const loadUserData = useCallback(async (id, { silent = false } = {}) => {
-    if (!id) return;
-    const requestId = ++loadRequestIdRef.current;
-    if (!silent) {
-      setLoading(true);
-      setLoadError(false);
-    }
-
+  const loadUserData = async (id) => {
+    setLoading(true);
     try {
       const res = await api.get(`/users/${id}`);
-      if (requestId !== loadRequestIdRef.current) return;
       setUserInfo(res.data);
-
-      const posts = await getUserPosts(id);
-      if (requestId !== loadRequestIdRef.current) return;
-      setUserPosts(posts || []);
+      const userPosts = await getUserPosts(id);
+      setUserPosts(userPosts || []);
+      setResetKey((prev) => prev + 1);
     } catch (error) {
-      if (requestId !== loadRequestIdRef.current) return;
       console.log("User profile load error:", error);
-      if (!silent) {
-        setLoadError(true);
-        setUserInfo(null);
-        setUserPosts([]);
-      }
+      setUserInfo(null);
+      setUserPosts([]);
     } finally {
-      if (requestId === loadRequestIdRef.current && !silent) {
-        setLoading(false);
-      }
+      setLoading(false);
     }
-  }, []);
-
-  useFocusEffect(
-    useCallback(() => {
-      loadUserData(resolvedUserId);
-    }, [resolvedUserId, loadUserData])
-  );
+  };
 
   const onRefresh = useCallback(async () => {
     if (!resolvedUserId) return;
     setRefreshing(true);
-    await loadUserData(resolvedUserId, { silent: true });
+    await loadUserData(resolvedUserId);
     setRefreshing(false);
-  }, [resolvedUserId, loadUserData]);
+  }, [resolvedUserId]);
 
-  // ===== BOOKING =====
+  useEffect(() => {
+    if (resolvedUserId) loadUserData(resolvedUserId);
+  }, [resolvedUserId]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (resolvedUserId) loadUserData(resolvedUserId);
+    }, [resolvedUserId])
+  );
+
   const openBookingSheet = (post) => {
     setSelectedPost(post);
     setBookingSheetVisible(true);
@@ -332,9 +390,7 @@ export default function UserProfileScreen() {
 
     const provider = selectedPost.user;
     const post = selectedPost;
-
-    // String-safe own-service check
-    if (String(provider?._id || "") === String(user?._id || "")) {
+    if (provider?._id === user?._id) {
       throw new Error("You cannot book your own service.");
     }
 
@@ -364,7 +420,9 @@ export default function UserProfileScreen() {
       }
 
       closeBookingSheet();
-      navigation.navigate("BookingScreen", { bookingId: res.data.data._id });
+      navigation.navigate("BookingScreen", {
+        bookingId: res.data.data._id,
+      });
     } catch (error) {
       const msg =
         error.response?.data?.message || error.message || "Failed to create booking";
@@ -372,7 +430,6 @@ export default function UserProfileScreen() {
     }
   };
 
-  // ===== EDIT / DELETE =====
   const handleEditPost = (post) => {
     navigation.navigate("CreatePostScreen", { editPost: post });
   };
@@ -381,83 +438,69 @@ export default function UserProfileScreen() {
     try {
       await deletePost(postId);
       setUserPosts((prev) => prev.filter((p) => p._id !== postId));
-      if (Platform.OS === "web") {
-        window.alert("Post deleted successfully.");
-      } else {
-        Alert.alert("Deleted", "Post deleted successfully.");
-      }
+      Alert.alert("Deleted", "Post deleted successfully.");
     } catch (error) {
-      if (Platform.OS === "web") {
-        window.alert("Could not delete post.");
-      } else {
-        Alert.alert("Error", "Could not delete post.");
-      }
+      Alert.alert("Error", "Could not delete post.");
     }
   };
 
-  // ===== LIKE (with rollback) =====
   const toggleLike = async (postId) => {
-    const wasLiked = likedPosts.includes(postId);
-    const previousLiked = likedPosts;
-    const previousPosts = userPosts;
-
+    const isLiked = likedPosts.includes(postId);
     setLikedPosts((prev) =>
-      wasLiked ? prev.filter((id) => id !== postId) : [...prev, postId]
+      isLiked ? prev.filter((id) => id !== postId) : [...prev, postId]
     );
     setUserPosts((prev) =>
       prev.map((post) =>
         post._id === postId
           ? {
               ...post,
-              likesCount: wasLiked
-                ? Math.max(0, (post.likesCount || 1) - 1)
-                : (post.likesCount || 0) + 1,
+              likesCount: isLiked ? (post.likesCount || 1) - 1 : (post.likesCount || 0) + 1,
             }
           : post
       )
     );
-
     try {
-      if (wasLiked) await unlikePost(postId);
+      if (isLiked) await unlikePost(postId);
       else await likePost(postId);
     } catch (error) {
-      // Rollback
-      setLikedPosts(previousLiked);
-      setUserPosts(previousPosts);
+      await loadUserData(resolvedUserId);
     }
   };
 
-  // ===== SAVE (functional update — fixes stale closure) =====
   const toggleSave = async (postId) => {
-    const wasSaved = savedPosts.includes(postId);
-    setSavedPosts((prev) =>
-      wasSaved ? prev.filter((id) => id !== postId) : [...prev, postId]
-    );
     try {
       await savePost(postId);
+      if (savedPosts.includes(postId)) {
+        setSavedPosts(savedPosts.filter((id) => id !== postId));
+      } else {
+        setSavedPosts([...savedPosts, postId]);
+      }
     } catch (error) {
-      // Rollback
-      setSavedPosts((prev) =>
-        wasSaved ? [...prev, postId] : prev.filter((id) => id !== postId)
-      );
-      if (Platform.OS === "web") window.alert("Could not save post.");
-      else Alert.alert("Error", "Could not save post.");
+      Alert.alert("Error", "Could not save post.");
     }
   };
 
-  // ===== LOGOUT =====
   const handleLogout = () => {
     if (Platform.OS === "web") {
-      if (window.confirm("Are you sure you want to log out?")) logout();
+      const confirmed = window.confirm("Are you sure you want to log out?");
+      if (confirmed) logout();
       return;
     }
-    Alert.alert("Log Out", "Are you sure you want to log out?", [
-      { text: "Cancel", style: "cancel" },
-      { text: "Log Out", style: "destructive", onPress: () => logout() },
-    ]);
+
+    Alert.alert(
+      "Log Out",
+      "Are you sure you want to log out?",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Log Out",
+          style: "destructive",
+          onPress: () => logout(),
+        },
+      ]
+    );
   };
 
-  // ===== LOADING STATE =====
   if (loading || authLoading || !resolvedUserId) {
     return (
       <View style={[styles.safeArea, { backgroundColor: colors.background }]}>
@@ -468,60 +511,7 @@ export default function UserProfileScreen() {
     );
   }
 
-  // ===== ERROR STATE =====
-  if (loadError || !userInfo) {
-    return (
-      <View
-        style={[
-          styles.safeArea,
-          { backgroundColor: colors.background, paddingTop: insets.top },
-        ]}
-      >
-        <View style={styles.errorContainer}>
-          <View
-            style={[
-              styles.errorIconWrap,
-              { backgroundColor: colors.danger + "15" },
-            ]}
-          >
-            <Ionicons name="alert-circle-outline" size={32} color={colors.danger} />
-          </View>
-          <Text style={[styles.errorTitle, { color: colors.textPrimary }]}>
-            Couldn't load profile
-          </Text>
-          <Text style={[styles.errorSub, { color: colors.textTertiary }]}>
-            Check your connection and try again.
-          </Text>
-          <View style={styles.errorActions}>
-            <TouchableOpacity
-              style={[styles.retryBtn, { backgroundColor: colors.primary }]}
-              onPress={() => loadUserData(resolvedUserId)}
-              activeOpacity={0.85}
-            >
-              <Ionicons name="refresh" size={16} color={colors.textInverse} />
-              <Text style={[styles.retryBtnText, { color: colors.textInverse }]}>
-                Retry
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.backBtnError, { borderColor: colors.inputBorder }]}
-              onPress={() => navigation.goBack()}
-              activeOpacity={0.85}
-            >
-              <Text
-                style={[styles.backBtnErrorText, { color: colors.textSecondary }]}
-              >
-                Go Back
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </View>
-    );
-  }
-
-  // ===== PROFILE HEADER (JSX, not a component — no remount per render) =====
-  const renderProfileHeader = () => (
+  const ProfileHeader = () => (
     <View style={styles.profileSection}>
       <View style={styles.backRow}>
         <TouchableOpacity
@@ -545,12 +535,9 @@ export default function UserProfileScreen() {
               onPress={() => navigation.navigate("Settings")}
               activeOpacity={0.7}
             >
-              <Ionicons
-                name="settings-outline"
-                size={18}
-                color={colors.textPrimary}
-              />
+              <Ionicons name="settings-outline" size={18} color={colors.textPrimary} />
             </TouchableOpacity>
+
             <TouchableOpacity
               style={[
                 styles.backButton,
@@ -607,29 +594,15 @@ export default function UserProfileScreen() {
         </View>
 
         <View style={styles.profileInfo}>
-          <View style={styles.nameRow}>
-            <Text
-              style={[styles.name, { color: colors.textPrimary }]}
-              numberOfLines={1}
-            >
-              {userInfo?.name || "User"}
-            </Text>
-            {userInfo?.isVerified && (
-              <Ionicons
-                name="checkmark-circle"
-                size={18}
-                color={colors.primary}
-                style={{ marginLeft: 4 }}
-              />
-            )}
-          </View>
+          <Text
+            style={[styles.name, { color: colors.textPrimary }]}
+            numberOfLines={1}
+          >
+            {userInfo?.name || "User"}
+          </Text>
           {userInfo?.location ? (
             <View style={styles.locationRow}>
-              <Ionicons
-                name="location-outline"
-                size={12}
-                color={colors.textTertiary}
-              />
+              <Ionicons name="location-outline" size={12} color={colors.textTertiary} />
               <Text
                 style={[styles.locationText, { color: colors.textTertiary }]}
                 numberOfLines={1}
@@ -659,44 +632,21 @@ export default function UserProfileScreen() {
           ]}
         >
           <View style={styles.statItem}>
-            {hasReviews ? (
-              <>
-                <Ionicons name="star" size={14} color="#F59E0B" />
-                <Text
-                  style={[styles.statValue, { color: colors.textPrimary }]}
-                >
-                  {Number(userInfo?.rating || 0).toFixed(1)}
-                </Text>
-              </>
-            ) : (
-              <>
-                <Ionicons name="sparkles" size={14} color={colors.primary} />
-                <Text style={[styles.statValue, { color: colors.primary }]}>
-                  New
-                </Text>
-              </>
-            )}
-            <Text style={[styles.statLabel, { color: colors.textTertiary }]}>
-              {hasReviews ? "Rating" : "No reviews"}
+            <Ionicons name="star" size={14} color="#F59E0B" />
+            <Text style={[styles.statValue, { color: colors.textPrimary }]}>
+              {Number(userInfo?.rating || 0).toFixed(1)}
             </Text>
+            <Text style={[styles.statLabel, { color: colors.textTertiary }]}>Rating</Text>
           </View>
 
-          <View
-            style={[styles.statDivider, { backgroundColor: colors.inputBorder }]}
-          />
+          <View style={[styles.statDivider, { backgroundColor: colors.inputBorder }]} />
 
           <View style={styles.statItem}>
-            <Ionicons
-              name="briefcase-outline"
-              size={14}
-              color={colors.primary}
-            />
+            <Ionicons name="briefcase-outline" size={14} color={colors.primary} />
             <Text style={[styles.statValue, { color: colors.textPrimary }]}>
               {userInfo?.jobsCompleted || 0}
             </Text>
-            <Text style={[styles.statLabel, { color: colors.textTertiary }]}>
-              Jobs
-            </Text>
+            <Text style={[styles.statLabel, { color: colors.textTertiary }]}>Jobs</Text>
           </View>
         </View>
 
@@ -706,14 +656,8 @@ export default function UserProfileScreen() {
             onPress={() => navigation.navigate("EditProfile", { userInfo })}
             activeOpacity={0.85}
           >
-            <Ionicons
-              name="create-outline"
-              size={15}
-              color={colors.textInverse}
-            />
-            <Text
-              style={[styles.editButtonText, { color: colors.textInverse }]}
-            >
+            <Ionicons name="create-outline" size={15} color={colors.textInverse} />
+            <Text style={[styles.editButtonText, { color: colors.textInverse }]}>
               Edit
             </Text>
           </TouchableOpacity>
@@ -722,10 +666,10 @@ export default function UserProfileScreen() {
     </View>
   );
 
-  const renderSectionHeader = () => (
+  const SectionHeader = () => (
     <View style={styles.sectionHeader}>
       <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
-        Services
+        Posts
       </Text>
       <View
         style={[styles.sectionBadge, { backgroundColor: colors.primaryLight }]}
@@ -746,16 +690,14 @@ export default function UserProfileScreen() {
         ]}
       >
         <FlatList
+          key={resetKey}
           data={userPosts}
           keyExtractor={(item) => item._id}
           renderItem={({ item }) => (
             <PostItem
               item={item}
               userId={resolvedUserId}
-              isOwnPost={
-                isOwnProfile &&
-                String(item.user?._id || "") === String(user?._id || "")
-              }
+              isOwnPost={isOwnProfile && item.user?._id === user?._id}
               onEdit={handleEditPost}
               onDelete={handleDeletePost}
               colors={colors}
@@ -771,8 +713,8 @@ export default function UserProfileScreen() {
           contentContainerStyle={styles.listContent}
           ListHeaderComponent={
             <>
-              {renderProfileHeader()}
-              {renderSectionHeader()}
+              <ProfileHeader />
+              <SectionHeader />
             </>
           }
           refreshControl={
@@ -791,21 +733,15 @@ export default function UserProfileScreen() {
                   { backgroundColor: colors.inputBackground },
                 ]}
               >
-                <Ionicons
-                  name="cube-outline"
-                  size={28}
-                  color={colors.textTertiary}
-                />
+                <Ionicons name="cube-outline" size={28} color={colors.textTertiary} />
               </View>
               <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>
-                No services yet
+                No posts yet
               </Text>
-              <Text
-                style={[styles.emptySubtitle, { color: colors.textTertiary }]}
-              >
+              <Text style={[styles.emptySubtitle, { color: colors.textTertiary }]}>
                 {isOwnProfile
-                  ? "Create your first service post"
-                  : "This user hasn't posted any services"}
+                  ? "Create your first offer or request"
+                  : "This user hasn't posted anything yet"}
               </Text>
             </View>
           }
@@ -837,52 +773,6 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   loader: { flex: 1, justifyContent: "center", alignItems: "center" },
 
-  // ===== ERROR STATE =====
-  errorContainer: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 32,
-  },
-  errorIconWrap: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 16,
-  },
-  errorTitle: {
-    fontSize: 18,
-    fontWeight: "800",
-    marginBottom: 8,
-    textAlign: "center",
-  },
-  errorSub: {
-    fontSize: 13.5,
-    textAlign: "center",
-    lineHeight: 19,
-    marginBottom: 24,
-  },
-  errorActions: { flexDirection: "row", gap: 10 },
-  retryBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    paddingVertical: 12,
-    paddingHorizontal: 24,
-    borderRadius: 12,
-  },
-  retryBtnText: { fontSize: 14, fontWeight: "700" },
-  backBtnError: {
-    paddingVertical: 12,
-    paddingHorizontal: 24,
-    borderRadius: 12,
-    borderWidth: 1,
-  },
-  backBtnErrorText: { fontSize: 14, fontWeight: "600" },
-
-  // ===== PROFILE =====
   profileSection: {
     paddingHorizontal: 20,
     paddingTop: 4,
@@ -902,6 +792,15 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     borderWidth: 1,
   },
+  logoutButton: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+  },
+
   profileTop: {
     flexDirection: "row",
     alignItems: "center",
@@ -933,22 +832,27 @@ const styles = StyleSheet.create({
     borderWidth: 3,
   },
   profileInfo: { flex: 1 },
-  nameRow: { flexDirection: "row", alignItems: "center", marginBottom: 4 },
   name: {
     fontSize: 22,
     fontWeight: "800",
     letterSpacing: -0.4,
-    flexShrink: 1,
+    marginBottom: 4,
   },
   locationRow: { flexDirection: "row", alignItems: "center", gap: 3 },
   locationText: { fontSize: 12.5, fontWeight: "500" },
+
   bio: {
     fontSize: 13.5,
     lineHeight: 19,
     fontWeight: "400",
     marginBottom: 14,
   },
-  statsRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+
+  statsRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
   statsBox: {
     flexDirection: "row",
     alignItems: "center",
@@ -958,7 +862,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     flex: 1,
   },
-  statItem: { flex: 1, alignItems: "center", gap: 2 },
+  statItem: {
+    flex: 1,
+    alignItems: "center",
+    gap: 2,
+  },
   statValue: {
     fontSize: 15,
     fontWeight: "800",
@@ -971,6 +879,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.4,
   },
   statDivider: { width: 1, height: 28 },
+
   editButton: {
     flexDirection: "row",
     alignItems: "center",
@@ -1004,7 +913,10 @@ const styles = StyleSheet.create({
   },
   sectionBadgeText: { fontSize: 12.5, fontWeight: "800" },
 
-  listContent: { paddingBottom: 110, minHeight: "100%" },
+  listContent: {
+    paddingBottom: 110,
+    minHeight: "100%",
+  },
 
   card: {
     marginHorizontal: 20,
@@ -1017,6 +929,30 @@ const styles = StyleSheet.create({
     shadowRadius: 12,
     elevation: 2,
   },
+
+  // ===== NEW: Type badge =====
+  typeRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginBottom: 10,
+  },
+  typeBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  typeBadgeText: {
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 0.4,
+  },
+  skillInline: {
+    fontSize: 12.5,
+    fontWeight: "600",
+    flex: 1,
+  },
+
   postHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -1029,7 +965,11 @@ const styles = StyleSheet.create({
     fontWeight: "400",
     flex: 1,
   },
-  postActions: { flexDirection: "row", gap: 6, marginLeft: 10 },
+  postActions: {
+    flexDirection: "row",
+    gap: 6,
+    marginLeft: 10,
+  },
   actionIcon: {
     width: 30,
     height: 30,
@@ -1037,21 +977,21 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
- mediaBleed: {
-  marginHorizontal: -14,   // cancels card's 14px padding
-  marginBottom: 10,
-},
-mediaImage: {
-  width: "100%",
-  aspectRatio: 1.5,
-  backgroundColor: "#E2E8F0",
-  // borderRadius removed
-},
-mediaVideo: {
-  width: "100%",
-  aspectRatio: 1.5,
-  // borderRadius removed
-},
+
+  mediaImage: {
+    width: "100%",
+    aspectRatio: 1.5,
+    borderRadius: 14,
+    backgroundColor: "#E2E8F0",
+    marginBottom: 10,
+  },
+  mediaVideo: {
+    width: "100%",
+    aspectRatio: 1.5,
+    borderRadius: 14,
+    marginBottom: 10,
+  },
+
   tagRow: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -1062,7 +1002,9 @@ mediaVideo: {
   tag: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10 },
   tagText: { fontSize: 11.5, fontWeight: "600" },
   moreTagsText: { fontSize: 12, fontWeight: "600", marginLeft: 2 },
+
   divider: { height: 1, marginBottom: 8 },
+
   actionRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -1079,6 +1021,7 @@ mediaVideo: {
   },
   actionRight: { marginLeft: "auto" },
   actionButtonText: { fontWeight: "600", fontSize: 13.5 },
+
   bookButton: {
     height: 48,
     paddingHorizontal: 16,
@@ -1108,6 +1051,7 @@ mediaVideo: {
     fontWeight: "700",
     fontSize: 12.5,
   },
+
   emptyContainer: {
     alignItems: "center",
     justifyContent: "center",

@@ -16,6 +16,11 @@ const bookingSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: "Post",
     },
+    negotiation: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Negotiation",
+      default: null,
+    },
     serviceTitle: {
       type: String,
       required: true,
