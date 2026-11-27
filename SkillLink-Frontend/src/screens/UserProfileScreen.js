@@ -89,7 +89,6 @@ const PostItem = ({
     });
   };
 
-  // ===== CTA logic =====
   const isRequest = (item.type || "offer") === "request";
   const isNegotiable = item.pricingMode === "negotiable";
   const canBookFixed = !isOwnPost && !isRequest && !isNegotiable && Number(item.price) > 0;
@@ -930,7 +929,6 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
 
-  // ===== NEW: Type badge =====
   typeRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -979,17 +977,19 @@ const styles = StyleSheet.create({
   },
 
   mediaImage: {
-    width: "100%",
+    alignSelf: "stretch",
     aspectRatio: 1.5,
-    borderRadius: 14,
+    borderRadius: 10,
     backgroundColor: "#E2E8F0",
     marginBottom: 10,
+    marginHorizontal: -14,
   },
   mediaVideo: {
-    width: "100%",
+    alignSelf: "stretch",
     aspectRatio: 1.5,
-    borderRadius: 14,
+    borderRadius: 10,
     marginBottom: 10,
+    marginHorizontal: -14,
   },
 
   tagRow: {

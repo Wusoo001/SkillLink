@@ -13,7 +13,9 @@ import {
   Image,
   Modal,
   RefreshControl,
+  Platform,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AuthContext } from "../../context/AuthContext";
 import {
   api,
@@ -145,6 +147,7 @@ export default function HomeScreen() {
   const { logout, userToken, user } = useContext(AuthContext);
   const { refreshFlag, newPost, clearNewPost } = useContext(PostContext);
   const { colors, toggleTheme, theme } = useTheme();
+  const insets = useSafeAreaInsets();
 
   const [hasMore, setHasMore] = useState(true);
   const [allPosts, setAllPosts] = useState([]);
@@ -548,12 +551,17 @@ export default function HomeScreen() {
             </TouchableOpacity>
 
             <View style={styles.headerInfo}>
-              <Text
-                style={[styles.name, { color: colors.textPrimary }]}
-                numberOfLines={1}
-              >
-                {item.user?.name || "User"}
-              </Text>
+               <TouchableOpacity
+                  onPress={() => goToUserProfile(item.user?._id)}
+                  activeOpacity={0.7}
+                >
+                  <Text
+                    style={[styles.name, { color: colors.textPrimary }]}
+                    numberOfLines={1}
+                  >
+                    {item.user?.name || "User"}
+                  </Text>
+               </TouchableOpacity>
 
               <View style={styles.skillRow}>
                 <Text
@@ -803,10 +811,8 @@ export default function HomeScreen() {
     (!isSearching && loading && posts.length === 0);
   const isEmpty = displayData.length === 0 && !isListLoading;
 
-  // ===== Scrollable portion — everything below the fixed header =====
   const ListHeader = (
     <>
-      {/* ===== SEARCH SECTION ===== */}
       <View style={styles.searchSection}>
         <View
           style={[
@@ -865,7 +871,6 @@ export default function HomeScreen() {
         </View>
       </View>
 
-      {/* ===== TYPE FILTER ===== */}
       {!isSearching && (
         <View style={styles.typeFilterRow}>
           {[
@@ -905,7 +910,6 @@ export default function HomeScreen() {
         </View>
       )}
 
-      {/* ===== DISCOVERY CARDS ===== */}
       {!isSearching && (
         <View style={styles.discoveryRow}>
           <TouchableOpacity
@@ -923,8 +927,8 @@ export default function HomeScreen() {
               Buy and sell products near you
             </Text>
             <View style={[styles.discoveryBtn, { backgroundColor: colors.primary }]}>
-              <Text style={[styles.discoveryBtnText, { color: colors.textInverse }]}>Shop Now</Text>
-              <Ionicons name="chevron-forward" size={13} color={colors.textInverse} />
+              <Text style={styles.discoveryBtnText}>Shop Now</Text>
+              <Ionicons name="chevron-forward" size={12} color={colors.textInverse} />
             </View>
           </TouchableOpacity>
 
@@ -943,8 +947,8 @@ export default function HomeScreen() {
               Get recommendations from neighbors in your area
             </Text>
             <View style={[styles.discoveryBtn, { backgroundColor: colors.primary }]}>
-              <Text style={[styles.discoveryBtnText, { color: colors.textInverse }]}>Explore</Text>
-              <Ionicons name="chevron-forward" size={13} color={colors.textInverse} />
+              <Text style={styles.discoveryBtnText}>Explore</Text>
+              <Ionicons name="chevron-forward" size={12} color={colors.textInverse} />
             </View>
           </TouchableOpacity>
         </View>
@@ -954,8 +958,14 @@ export default function HomeScreen() {
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
-      {/* ===== FIXED HEADER — logo, bell, theme toggle only ===== */}
-      <View style={styles.fixedHeader}>
+      <View
+        style={[
+          styles.fixedHeader,
+          {
+            paddingTop: Platform.OS === "android" ? insets.top + 8 : 8,
+          },
+        ]}
+      >
         <View style={styles.brandBlock}>
           <View style={styles.brandRow}>
             <Text style={[styles.title, { color: colors.textPrimary }]}>Street</Text>
@@ -1016,7 +1026,6 @@ export default function HomeScreen() {
         </View>
       </View>
 
-      {/* ===== SCROLLABLE BODY — search, filters, discovery, feed ===== */}
       <View style={{ flex: 1 }}>
         <FlatList
           data={isListLoading ? [] : displayData}
@@ -1087,7 +1096,6 @@ export default function HomeScreen() {
         />
       </View>
 
-      {/* ===== FAB (fixed bottom-right) ===== */}
       <Animated.View
         style={[styles.fabWrap, { transform: [{ scale: fabScale }] }]}
         pointerEvents="box-none"
@@ -1188,13 +1196,11 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   safeArea: { flex: 1 },
 
-  // ===== FIXED HEADER — stays put =====
   fixedHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "flex-start",
     paddingHorizontal: 16,
-    paddingTop: 8,
     paddingBottom: 12,
     backgroundColor: "transparent",
   },
@@ -1237,7 +1243,6 @@ const styles = StyleSheet.create({
   },
   bellBadgeText: { color: "#FFFFFF", fontSize: 9.5, fontWeight: "800" },
 
-  // ===== SCROLLABLE BODY =====
   searchSection: { marginBottom: 14, gap: 8 },
   searchBar: {
     flexDirection: "row",
@@ -1370,11 +1375,12 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   media: {
-    width: "100%",
+    alignSelf: "stretch",
     aspectRatio: 1.5,
-    borderRadius: 14,
+    borderRadius: 10,
     backgroundColor: "#E2E8F0",
     marginBottom: 12,
+    marginHorizontal: -14,
   },
   tagRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 12 },
   tag: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10 },
@@ -1540,21 +1546,21 @@ const styles = StyleSheet.create({
 
   discoveryRow: {
     flexDirection: "row",
-    gap: 12,
+    gap: 10,
     marginBottom: 16,
   },
   discoveryCard: {
     flex: 1,
-    borderRadius: 18,
-    padding: 14,
+    borderRadius: 16,
+    padding: 12,
     justifyContent: "space-between",
-    minHeight: 172,
+    minHeight: 140,
   },
   discoveryHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 12,
+  flexDirection: "row",
+  justifyContent: "space-between",
+  alignItems: "center",
+  marginBottom: 8,
   },
   discoveryIconWrap: {
     width: 38,
@@ -1564,26 +1570,26 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   discoveryTitle: {
-    fontSize: 15,
+    fontSize: 13,
     fontWeight: "800",
-    letterSpacing: -0.2,
-    marginBottom: 4,
+    marginBottom: 2,
   },
   discoverySub: {
-    fontSize: 12,
-    lineHeight: 16,
-    marginBottom: 14,
+    fontSize: 10.5,
+    lineHeight: 14,
+    marginBottom: 10,
   },
   discoveryBtn: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: 9,
-    borderRadius: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
     gap: 4,
   },
   discoveryBtnText: {
-    fontSize: 12,
+    color: "#FFFFFF",
+    fontSize: 11,
     fontWeight: "700",
   },
 });
