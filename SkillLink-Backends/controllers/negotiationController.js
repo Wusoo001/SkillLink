@@ -142,7 +142,6 @@ const createNegotiation = async (req, res) => {
       return res.status(404).json({ success: false, message: "Post not found." });
     }
 
-    // Determine roles
     const isOfferPost = (post.type || "offer") === "offer";
     const isRequestPost = post.type === "request";
 
@@ -169,7 +168,6 @@ const createNegotiation = async (req, res) => {
       initiatorRole = "customer";
       otherRole = "provider";
     } else {
-      // request post — the poster is the customer, the responder is the provider
       if (String(post.user) === String(userId)) {
         return res.status(400).json({
           success: false,
@@ -182,7 +180,6 @@ const createNegotiation = async (req, res) => {
       otherRole = "customer";
     }
 
-    // Duplicate active negotiation check (unique index also enforces this)
     const existing = await Negotiation.findOne({
       post: post._id,
       customer: customerId,
@@ -223,7 +220,6 @@ const createNegotiation = async (req, res) => {
       ],
     });
 
-    // Notify the other party
     const skill = post.skill || "your post";
     const notifType = isOfferPost ? "negotiation_new_offer" : "negotiation_new_proposal";
     const notifTitle = isOfferPost
@@ -328,7 +324,6 @@ const getNegotiation = async (req, res) => {
       return res.status(403).json({ success: false, message: "Not authorized." });
     }
 
-    // Lazy expiry
     if (
       ["pending", "countered"].includes(populated.status) &&
       new Date(populated.expiresAt) < new Date()
@@ -398,7 +393,6 @@ const counterOffer = async (req, res) => {
 
     const otherRole = myRole === "customer" ? "provider" : "customer";
 
-    // Atomic update — same pattern as accept to prevent race conditions
     const updated = await Negotiation.findOneAndUpdate(
       {
         _id: neg._id,
@@ -493,7 +487,6 @@ const acceptOffer = async (req, res) => {
       });
     }
 
-    // Atomic accept with unique-index protection for request posts
     let accepted;
     try {
       accepted = await Negotiation.findOneAndUpdate(
@@ -543,7 +536,6 @@ const acceptOffer = async (req, res) => {
       });
     }
 
-    // Create the booking (skip pending_acceptance — negotiation IS the acceptance)
     const scheduledDate = accepted.agreedDeliveryDate
       ? new Date(accepted.agreedDeliveryDate)
       : new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
@@ -553,10 +545,10 @@ const acceptOffer = async (req, res) => {
       booking = await Booking.create({
         client: accepted.customer,
         provider: accepted.provider,
-        post: accepted.post._id,
+        post: neg.post._id,
         serviceTitle:
-          accepted.post.skill ||
-          (accepted.post.description || "").slice(0, 100) ||
+          neg.post.skill ||
+          (neg.post.description || "").slice(0, 100) ||
           "Service",
         scheduledDate,
         price: accepted.agreedAmount,
@@ -566,7 +558,6 @@ const acceptOffer = async (req, res) => {
       });
     } catch (bookingErr) {
       console.error("Booking creation from negotiation failed:", bookingErr);
-      // Roll back the accept so the negotiation isn't stuck
       await Negotiation.updateOne(
         { _id: accepted._id },
         {
@@ -590,7 +581,6 @@ const acceptOffer = async (req, res) => {
       $set: { booking: booking._id },
     });
 
-    // If request post — cancel all other active negotiations on this post
     if (neg.postType === "request") {
       const others = await Negotiation.find({
         post: neg.post._id,
@@ -622,17 +612,16 @@ const acceptOffer = async (req, res) => {
       }
     }
 
-    // Notify other party
     const otherRole = myRole === "customer" ? "provider" : "customer";
     const recipientId = otherRole === "customer" ? accepted.customer : accepted.provider;
     await fireNotification(
       recipientId,
       "negotiation_accepted",
       "Negotiation accepted",
-      `${req.user.name} accepted ₦${accepted.agreedAmount.toLocaleString()} for "${accepted.post.skill}". A booking has been created — proceed to payment.`,
+      `${req.user.name} accepted ₦${accepted.agreedAmount.toLocaleString()} for "${neg.post.skill}". A booking has been created — proceed to payment.`,
       {
         negotiationId: String(accepted._id),
-        postId: String(accepted.post._id),
+        postId: String(neg.post._id),
         bookingId: String(booking._id),
         role: otherRole,
       }

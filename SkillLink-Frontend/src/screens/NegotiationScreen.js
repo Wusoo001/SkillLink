@@ -11,6 +11,7 @@ import {
   Modal,
   KeyboardAvoidingView,
   Platform,
+  RefreshControl,
 } from "react-native";
 import { useNavigation, useRoute, useFocusEffect } from "@react-navigation/native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -83,7 +84,6 @@ export default function NegotiationScreen() {
       const res = await getNegotiationById(negotiationId);
       if (res.success) {
         setNeg(res.data);
-        // Stop polling on terminal states
         if (
           !["pending", "countered"].includes(res.data.status) &&
           pollRef.current
@@ -162,38 +162,18 @@ export default function NegotiationScreen() {
     }
   };
 
-  const handleAccept = () => {
-    Alert.alert(
-      "Accept Offer?",
-      `Accept ₦${Number(neg.currentAmount).toLocaleString()}?\n\nA booking will be created and you'll proceed to payment.`,
-      [
-        { text: "Cancel", style: "cancel" },
-        { text: "Accept", onPress: doAccept },
-      ]
-    );
-  };
-
   const doAccept = async () => {
+    if (actionLoading) return;
     setActionLoading(true);
     try {
       const res = await acceptNegotiation(negotiationId);
       if (res.success) {
         const bookingId = res.data?.booking?._id;
         if (bookingId) {
-          Alert.alert(
-            "Booking Created",
-            "Proceed to payment to confirm the booking.",
-            [
-              {
-                text: "Go to Booking",
-                onPress: () =>
-                  navigation.replace("BookingScreen", { bookingId }),
-              },
-            ]
-          );
-        } else {
-          load();
+          navigation.replace("BookingScreen", { bookingId });
+          return;
         }
+        load();
       } else {
         Alert.alert("Cannot Accept", res.message || "Failed to accept");
         load(true);
@@ -206,51 +186,49 @@ export default function NegotiationScreen() {
   };
 
   const handleReject = () => {
-    Alert.alert(
-      "Reject Negotiation?",
-      "This will end the negotiation. The other party will be notified.",
-      [
+    const message =
+      "This will end the negotiation. The other party will be notified.";
+    const onConfirm = async () => {
+      setActionLoading(true);
+      try {
+        const res = await rejectNegotiation(negotiationId);
+        if (res.success) load();
+        else Alert.alert("Error", res.message || "Failed");
+      } finally {
+        setActionLoading(false);
+      }
+    };
+    if (Platform.OS === "web") {
+      if (window.confirm(message)) onConfirm();
+    } else {
+      Alert.alert("Reject Negotiation?", message, [
         { text: "Cancel", style: "cancel" },
-        {
-          text: "Reject",
-          style: "destructive",
-          onPress: async () => {
-            setActionLoading(true);
-            try {
-              const res = await rejectNegotiation(negotiationId);
-              if (res.success) load();
-              else Alert.alert("Error", res.message || "Failed");
-            } finally {
-              setActionLoading(false);
-            }
-          },
-        },
-      ]
-    );
+        { text: "Reject", style: "destructive", onPress: onConfirm },
+      ]);
+    }
   };
 
   const handleCancel = () => {
-    Alert.alert(
-      "Cancel Negotiation?",
-      "The other party will be notified. You can start a new negotiation later.",
-      [
+    const message =
+      "The other party will be notified. You can start a new negotiation later.";
+    const onConfirm = async () => {
+      setActionLoading(true);
+      try {
+        const res = await cancelNegotiation(negotiationId);
+        if (res.success) load();
+        else Alert.alert("Error", res.message || "Failed");
+      } finally {
+        setActionLoading(false);
+      }
+    };
+    if (Platform.OS === "web") {
+      if (window.confirm(message)) onConfirm();
+    } else {
+      Alert.alert("Cancel Negotiation?", message, [
         { text: "Keep Open", style: "cancel" },
-        {
-          text: "Cancel",
-          style: "destructive",
-          onPress: async () => {
-            setActionLoading(true);
-            try {
-              const res = await cancelNegotiation(negotiationId);
-              if (res.success) load();
-              else Alert.alert("Error", res.message || "Failed");
-            } finally {
-              setActionLoading(false);
-            }
-          },
-        },
-      ]
-    );
+        { text: "Cancel", style: "destructive", onPress: onConfirm },
+      ]);
+    }
   };
 
   if (loading) {
@@ -328,7 +306,6 @@ export default function NegotiationScreen() {
           />
         }
       >
-        {/* Status pill */}
         <View
           style={[
             styles.statusPill,
@@ -341,7 +318,6 @@ export default function NegotiationScreen() {
           </Text>
         </View>
 
-        {/* Post context */}
         {neg.post && (
           <View
             style={[
@@ -363,7 +339,6 @@ export default function NegotiationScreen() {
           </View>
         )}
 
-        {/* Current offer hero */}
         <View
           style={[
             styles.currentOfferCard,
@@ -384,7 +359,6 @@ export default function NegotiationScreen() {
           </Text>
         </View>
 
-        {/* Turn indicator — only when active */}
         {isActive && (
           <View
             style={[
@@ -413,7 +387,6 @@ export default function NegotiationScreen() {
           </View>
         )}
 
-        {/* History timeline */}
         <Text style={[styles.sectionLabel, { color: colors.textTertiary }]}>
           HISTORY
         </Text>
@@ -486,7 +459,6 @@ export default function NegotiationScreen() {
           );
         })}
 
-        {/* Terminal state actions */}
         {neg.status === "accepted" && neg.booking && (
           <TouchableOpacity
             style={[styles.goToBookingBtn, { backgroundColor: colors.success }]}
@@ -502,7 +474,6 @@ export default function NegotiationScreen() {
         )}
       </ScrollView>
 
-      {/* Action bar — only when active and my turn */}
       {isActive && neg.isMyTurn && (
         <View
           style={[
@@ -531,7 +502,7 @@ export default function NegotiationScreen() {
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.acceptBtn, { backgroundColor: colors.success }]}
-              onPress={handleAccept}
+              onPress={doAccept}
               disabled={actionLoading}
             >
               {actionLoading ? (
@@ -544,7 +515,6 @@ export default function NegotiationScreen() {
         </View>
       )}
 
-      {/* Cancel button — non-turn while active */}
       {isActive && !neg.isMyTurn && neg.canCancel && (
         <View
           style={[
@@ -568,7 +538,6 @@ export default function NegotiationScreen() {
         </View>
       )}
 
-      {/* Counter modal */}
       <Modal
         visible={counterOpen}
         transparent

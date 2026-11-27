@@ -22,6 +22,7 @@ import BankSetupScreen from "./src/screens/BankSetupScreen";
 import { ThemeProvider, useTheme } from "./src/context/ThemeContext";
 import { sendHeartbeat } from "./src/services/api";
 import SplashLogo from "./src/components/SplashLogo";
+import NetworkGuard from "./src/components/NetworkGuard";
 import ReviewsScreen from "./src/screens/ReviewsScreen";
 import { setLogoutCallback } from "./src/services/logout";
 import VerificationPendingScreen from "./src/screens/VerificationPendingScreen";
@@ -257,16 +258,18 @@ function RootNavigator() {
   return (
     <>
       <HeartbeatManager />
-      <NavigationContainer
-        linking={linking}
-        onStateChange={(state) => {
-          if (state) {
-            AsyncStorage.setItem("NAVIGATION_STATE", JSON.stringify(state));
-          }
-        }}
-      >
-        {userToken ? <AppStack /> : <AuthStack />}
-      </NavigationContainer>
+      <NetworkGuard>
+        <NavigationContainer
+          linking={linking}
+          onStateChange={(state) => {
+            if (state) {
+              AsyncStorage.setItem("NAVIGATION_STATE", JSON.stringify(state));
+            }
+          }}
+        >
+          {userToken ? <AppStack /> : <AuthStack />}
+        </NavigationContainer>
+      </NetworkGuard>  
     </>
   );
 }
