@@ -214,10 +214,14 @@ const PostItem = ({
       </View>
 
       {item.media && item.mediaType === "image" && (
-        <Image source={{ uri: item.media }} style={styles.mediaImage} resizeMode="cover" />
+        <View style={styles.mediaWrap}>
+          <Image source={{ uri: item.media }} style={styles.mediaImage} resizeMode="cover" />
+        </View>
       )}
       {item.media && item.mediaType === "video" && (
-        <VideoItem uri={item.media} style={styles.mediaVideo} />
+        <View style={styles.mediaWrap}>
+          <VideoItem uri={item.media} style={styles.mediaVideo} />
+        </View>
       )}
 
       {item.tags?.length > 0 && (
@@ -976,21 +980,19 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
 
-  mediaImage: {
-    alignSelf: "stretch",
-    aspectRatio: 1.5,
-    borderRadius: 10,
-    backgroundColor: "#E2E8F0",
-    marginBottom: 10,
-    marginHorizontal: -14,
-  },
-  mediaVideo: {
-    alignSelf: "stretch",
-    aspectRatio: 1.5,
-    borderRadius: 10,
-    marginBottom: 10,
-    marginHorizontal: -14,
-  },
+ mediaWrap: {
+  marginHorizontal: -14,
+  marginBottom: 10,
+},
+mediaImage: {
+  width: "100%",
+  aspectRatio: 1.5,
+  backgroundColor: "#E2E8F0",
+},
+mediaVideo: {
+  width: "100%",
+  aspectRatio: 1.5,
+},
 
   tagRow: {
     flexDirection: "row",

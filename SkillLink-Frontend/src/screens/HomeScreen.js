@@ -627,14 +627,18 @@ export default function HomeScreen() {
           ) : null}
 
           {item.media && item.mediaType === "image" && (
-            <Image
-              source={{ uri: item.media }}
-              style={styles.media}
-              resizeMode="cover"
-            />
+            <View style={styles.mediaWrap}>
+              <Image
+                source={{ uri: item.media }}
+                style={styles.media}
+                resizeMode="cover"
+              />
+            </View>
           )}
           {item.media && item.mediaType === "video" && (
-            <VideoItem uri={item.media} style={styles.media} />
+            <View style={styles.mediaWrap}>
+              <VideoItem uri={item.media} style={styles.media} />
+            </View>
           )}
 
           {item.tags?.length > 0 && (
@@ -1374,13 +1378,14 @@ const styles = StyleSheet.create({
     fontWeight: "400",
     marginBottom: 12,
   },
-  media: {
-    alignSelf: "stretch",
-    aspectRatio: 1.5,
-    borderRadius: 10,
-    backgroundColor: "#E2E8F0",
-    marginBottom: 12,
+  mediaWrap: {
     marginHorizontal: -14,
+    marginBottom: 12,
+    },
+  media: {
+    width: "100%",
+    aspectRatio: 1.5,
+    backgroundColor: "#E2E8F0",
   },
   tagRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 12 },
   tag: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10 },
