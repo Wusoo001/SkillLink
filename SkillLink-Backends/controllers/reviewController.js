@@ -8,7 +8,7 @@ const User = require("../models/User");
 const getUserReviews = async (req, res) => {
   try {
     const { userId } = req.params;
-    const { limit = 10, page = 1 } = req.query;
+    const { limit = 10, page = 1, postId  } = req.query;
 
     const user = await User.findById(userId);
     if (!user) {
