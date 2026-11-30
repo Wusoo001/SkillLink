@@ -183,9 +183,9 @@ export default function HomeScreen() {
     navigation.navigate("UsersProfile", { userId });
   };
 
-  const goToAllReviews = (userId, providerName) => {
+  const goToAllReviews = (userId, providerName, postId, postSkill) => {
     if (!userId) return;
-    navigation.navigate("ReviewsScreen", { userId, providerName });
+    navigation.navigate("ReviewsScreen", { userId, providerName, postId, postSkill });
   };
 
   const mergeUniquePosts = (prev, incoming) => {
@@ -679,7 +679,7 @@ export default function HomeScreen() {
 
             <TouchableOpacity
               style={styles.actionButton}
-              onPress={() => goToAllReviews(item.user?._id, item.user?.name)}
+              onPress={() => goToAllReviews(item.user?._id, item.user?.name, item._id, item.skill)}
               activeOpacity={0.7}
             >
               <Ionicons

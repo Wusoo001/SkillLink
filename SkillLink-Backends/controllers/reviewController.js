@@ -17,6 +17,9 @@ const getUserReviews = async (req, res) => {
         message: "User not found",
       });
     }
+    
+    const filter = { provider: userId };
+    if (postId) filter.post = postId;
 
     const skip = (parseInt(page) - 1) * parseInt(limit);
 

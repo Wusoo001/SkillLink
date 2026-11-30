@@ -82,10 +82,12 @@ const PostItem = ({
     }
   };
 
-  const goToAllReviews = () => {
+    const goToAllReviews = () => {
     navigation.navigate("ReviewsScreen", {
       userId: userId,
       providerName: item.user?.name || "Provider",
+      postId: item._id,
+      postSkill: item.skill,
     });
   };
 

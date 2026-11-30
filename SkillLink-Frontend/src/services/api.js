@@ -394,9 +394,11 @@ export const submitReview = async (bookingId, rating, comment) => {
   }
 };
 
-export const getUserReviews = async (userId, page = 1, limit = 10) => {
+export const getUserReviews = async (userId, page = 1, limit = 10, postId = null) => {
   try {
-    const response = await api.get(`/users/${userId}/reviews?page=${page}&limit=${limit}`);
+    let url = `/users/${userId}/reviews?page=${page}&limit=${limit}`;
+    if (postId) url += `&postId=${postId}`;
+    const response = await api.get(url);
     return response.data;
   } catch (error) {
     console.log("Get user reviews error:", error);

@@ -378,13 +378,30 @@ router.get("/user/:userId", async (req, res) => {
     const page = parseInt(req.query.page) || 1;
     const limit = Math.min(parseInt(req.query.limit) || 500, 500);
 
-    const posts = await Post.find({ user: userId })
+       const posts = await Post.find({ user: userId })
       .populate("user", "name profileImage") 
       .sort({ createdAt: -1 })
       .skip((page - 1) * limit)
       .limit(limit);
 
-    res.json(posts);
+    const postIds = posts.map((p) => p._id);
+    let countMap = {};
+    if (postIds.length > 0) {
+      const reviewCounts = await require("../models/Review").aggregate([
+        { $match: { post: { $in: postIds } } },
+        { $group: { _id: "$post", totalCount: { $sum: 1 } } },
+      ]);
+      reviewCounts.forEach((g) => {
+        countMap[g._id.toString()] = g.totalCount;
+      });
+    }
+
+    const enriched = posts.map((post) => ({
+      ...post._doc,
+      reviewCount: countMap[post._id.toString()] || 0,
+    }));
+
+    res.json(enriched);
   } catch (err) {
     console.error(err);
     res.status(500).json({ message: "Server error" });

@@ -47,7 +47,7 @@ const formatDate = (dateStr) => {
 };
 
 export default function ReviewsScreen({ navigation, route }) {
-  const { userId, providerName } = route.params || {};
+  const { userId, providerName, postId, postSkill } = route.params || {};
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
 
@@ -84,7 +84,7 @@ export default function ReviewsScreen({ navigation, route }) {
       if (pageNum === 1) setLoadError(false);
 
       try {
-        const res = await getUserReviews(userId, pageNum, PAGE_SIZE);
+        const res = await getUserReviews(userId, pageNum, PAGE_SIZE, postId);
         if (id !== requestIdRef.current) return; // stale response
 
         if (res.success) {
@@ -273,7 +273,9 @@ export default function ReviewsScreen({ navigation, route }) {
           No reviews yet
         </Text>
         <Text style={[styles.emptySubtitle, { color: colors.textTertiary }]}>
-          {providerName || "This user"} hasn't received any reviews yet.
+          {postSkill
+            ? `This post hasn't received any reviews yet.`
+            : `${providerName || "This user"} hasn't received any reviews yet.`}
         </Text>
       </View>
     );
@@ -327,8 +329,12 @@ export default function ReviewsScreen({ navigation, route }) {
       <Text
         style={[styles.subtitle, { color: colors.textTertiary }]}
         numberOfLines={1}
-      >
-        {providerName ? `Reviews for ${providerName}` : "All reviews"}
+          >
+        {postSkill
+          ? `Reviews for "${postSkill}"`
+          : providerName
+          ? `Reviews for ${providerName}`
+          : "All reviews"}
       </Text>
     </>
   );
