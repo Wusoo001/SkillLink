@@ -117,8 +117,22 @@ export default function ReviewsScreen({ navigation, route }) {
         }
       }
     },
-    [userId]
+    [userId, postId]
   );
+
+  // ===== FIX: reset state when postId changes =====
+  // Without this, navigating from one post's reviews to another post's reviews
+  // keeps the previous post's reviews visible during the new fetch, and the
+  // silent-refresh path makes it look permanent.
+  useEffect(() => {
+    setReviews([]);
+    setPage(1);
+    setHasMore(true);
+    setTotal(0);
+    setLoadError(false);
+    setLoading(true);
+    isFirstFocusRef.current = true;
+  }, [postId]);
 
   useFocusEffect(
     useCallback(() => {
@@ -281,7 +295,6 @@ export default function ReviewsScreen({ navigation, route }) {
     );
   };
 
-  // Only show footer loader when actually loading more — not persistently
   const renderFooter = () => {
     if (!loadingMore) return null;
     return (
@@ -329,7 +342,7 @@ export default function ReviewsScreen({ navigation, route }) {
       <Text
         style={[styles.subtitle, { color: colors.textTertiary }]}
         numberOfLines={1}
-          >
+      >
         {postSkill
           ? `Reviews for "${postSkill}"`
           : providerName
