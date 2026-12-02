@@ -23,13 +23,13 @@ const getUserReviews = async (req, res) => {
 
     const skip = (parseInt(page) - 1) * parseInt(limit);
 
-    const reviews = await Review.find({ provider: userId })
+    const reviews = await Review.find(filter)
       .populate("client", "name profileImage")
       .sort({ createdAt: -1 })
       .skip(skip)
       .limit(parseInt(limit));
 
-    const total = await Review.countDocuments({ provider: userId });
+    const total = await Review.countDocuments(filter);
 
     res.json({
       success: true,
