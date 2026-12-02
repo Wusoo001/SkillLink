@@ -817,11 +817,11 @@ export default function HomeScreen() {
 
   const ListHeader = (
     <>
-      <View style={styles.searchSection}>
+            <View style={styles.searchRow}>
         <View
           style={[
             styles.searchBar,
-            { backgroundColor: colors.card, borderColor: colors.inputBorder },
+            {backgroundColor: colors.card, borderColor: colors.inputBorder },
           ]}
         >
           <Ionicons
@@ -852,15 +852,15 @@ export default function HomeScreen() {
           ]}
         >
           <Ionicons
-            name="location-outline"
-            size={15}
+            name="location"
+            size={16}
             color={colors.primary}
             style={styles.cityIcon}
           />
           <TextInput
             style={[styles.cityInput, { color: colors.textPrimary }]}
-            placeholder="Filter by city"
-            placeholderTextColor={colors.textTertiary}
+            placeholder="City"
+            placeholderTextColor={colors.textPrimary}
             value={locationFilter}
             onChangeText={handleLocationFilter}
             returnKeyType="search"
@@ -870,13 +870,13 @@ export default function HomeScreen() {
               <Ionicons name="close-circle" size={16} color={colors.textTertiary} />
             </TouchableOpacity>
           ) : (
-            <Ionicons name="chevron-down" size={16} color={colors.textTertiary} />
+            <Ionicons name="chevron-down" size={16} color={colors.textPrimary} />
           )}
         </View>
       </View>
 
-      {!isSearching && (
-        <View style={styles.typeFilterRow}>
+            {!isSearching && (
+        <View style={[styles.segmentedControl, { backgroundColor: colors.card, borderColor: colors.inputBorder }]}>
           {[
             { key: "all", label: "All" },
             { key: "offer", label: "Offers" },
@@ -885,20 +885,15 @@ export default function HomeScreen() {
             <TouchableOpacity
               key={tab.key}
               style={[
-                styles.typeFilterChip,
-                {
-                  backgroundColor:
-                    postTypeFilter === tab.key ? colors.primary : colors.card,
-                  borderColor:
-                    postTypeFilter === tab.key ? colors.primary : colors.inputBorder,
-                },
+                styles.segment,
+                postTypeFilter === tab.key && { backgroundColor: colors.primary },
               ]}
               onPress={() => setPostTypeFilter(tab.key)}
               activeOpacity={0.85}
             >
               <Text
                 style={[
-                  styles.typeFilterText,
+                  styles.segmentText,
                   {
                     color:
                       postTypeFilter === tab.key
@@ -1247,8 +1242,15 @@ const styles = StyleSheet.create({
   },
   bellBadgeText: { color: "#FFFFFF", fontSize: 9.5, fontWeight: "800" },
 
-  searchSection: { marginBottom: 14, gap: 8 },
+      searchRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginBottom: 14,
+  },
   searchBar: {
+    flex: 1,             // ← Search bar takes up remaining space
+    minWidth: 0,         // ← Crucial: allows the flex child to shrink past its content size
     flexDirection: "row",
     alignItems: "center",
     borderRadius: 14,
@@ -1257,42 +1259,49 @@ const styles = StyleSheet.create({
     height: 48,
   },
   searchIcon: { marginRight: 8 },
-  searchInput: { flex: 1, fontSize: 14.5, fontWeight: "500", paddingVertical: 0 },
+  searchInput: { 
+    flex: 1, 
+    minWidth: 0,         // ← Crucial: allows the input text to shrink/truncate
+    fontSize: 14.5, 
+    fontWeight: "500", 
+    paddingVertical: 0 
+  },
   clearButton: { padding: 2 },
 
   cityBar: {
     flexDirection: "row",
     alignItems: "center",
-    borderRadius: 12,
+    borderRadius: 14,
     borderWidth: 1,
     paddingHorizontal: 12,
-    height: 42,
-    alignSelf: "flex-start",
-    minWidth: 180,
+    height: 48,
+    width: 105,          // ← Fixed width prevents it from pushing the search bar off-screen
   },
   cityIcon: { marginRight: 6 },
   cityInput: {
-    flex: 1,
-    fontSize: 13,
+    flex: 1,             // ← Takes up remaining space inside the 105px box
+    minWidth: 0,         // ← Allows text to shrink
+    fontSize: 14,
     fontWeight: "600",
     paddingVertical: 0,
-    marginRight: 6,
   },
   clearCity: { padding: 2 },
 
-  typeFilterRow: {
+  segmentedControl: {
     flexDirection: "row",
-    gap: 8,
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 4,
     marginBottom: 14,
   },
-  typeFilterChip: {
+  segment: {
     flex: 1,
     paddingVertical: 10,
-    borderRadius: 12,
-    borderWidth: 1,
+    borderRadius: 10,
     alignItems: "center",
+    justifyContent: "center",
   },
-  typeFilterText: { fontSize: 13, fontWeight: "700" },
+  segmentText: { fontSize: 13, fontWeight: "700" },
 
   cardWrapper: { marginBottom: 14 },
   card: {
