@@ -18,8 +18,7 @@ const getUserReviews = async (req, res) => {
       });
     }
     
-    const filter = { provider: userId };
-    if (postId) filter.post = postId;
+    const filter = postId ? { post: postId } : { provider: userId };
 
     const skip = (parseInt(page) - 1) * parseInt(limit);
 
